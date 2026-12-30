@@ -1,14 +1,8 @@
+# Checks the code, then builds and tries out the images; on main it also pushes them
 name: CI
 
 on:
-  push:
-    branches: [main]
-  pull_request:
-
-# A newer push to the same branch makes the running check pointless
-concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  workflow_call:
 
 permissions:
   contents: read
@@ -75,18 +69,45 @@ jobs:
     needs: [backend, frontend]
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    services:
+      db:
+        image: postgres:17
+        env:
+          POSTGRES_USER: kip
+          POSTGRES_PASSWORD: kip
+          POSTGRES_DB: kip
+        ports:
+          - "5432:5432"
+        options: >-
+          --health-cmd "pg_isready -U kip"
+          --health-interval 5s
+          --health-retries 10
     env:
       COMPOSE_FILE: docker-compose.prod.yml
-      # /healthz never opens the database, so this address only has to be valid
-      DATABASE_URL: postgresql+psycopg://kip:kip@localhost:5432/kip
+      REGISTRY: ghcr.io/${{ github.repository_owner }}
+      TAG: ${{ github.sha }}
+      # Containers reach the database above through the runner's Docker address
+      DATABASE_URL: postgresql+psycopg://kip:kip@172.17.0.1:5432/kip
       JWT_SECRET: ci-only-secret-do-not-use-in-production
     steps:
       - uses: actions/checkout@v7
-      - run: docker compose build
-      - name: Both images start and answer
+      - name: Build
+        run: docker compose build
+        env:
+          DOMAIN: ${{ vars.DOMAIN || 'localhost' }}
+      - name: Start everything the way the server does
         run: |
-          docker compose up -d
-          curl -fsS --retry 20 --retry-delay 1 --retry-all-errors http://localhost:8000/healthz
-          curl -fsS --retry 20 --retry-delay 1 --retry-all-errors -o /dev/null http://localhost:3005/
+          docker compose run --rm api alembic upgrade head
+          docker compose up --detach --no-build --wait --wait-timeout 120
+          curl -fsSk --retry 10 --retry-delay 1 --retry-all-errors -o /dev/null https://localhost/
+          test "$(curl -sk -o /dev/null -w '%{http_code}' https://localhost/api/v1/me)" = 401
       - if: failure()
         run: docker compose logs
+      - name: Push
+        if: github.ref == 'refs/heads/main'
+        run: |
+          echo "${{ github.token }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          docker compose push api web

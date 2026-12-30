@@ -1,0 +1,38 @@
+# Runs the images that CI pushed for this commit on the server
+name: CD
+
+on:
+  workflow_call:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      # Lets GitHub sign in to Azure without a stored password
+      id-token: write
+    env:
+      DOMAIN: ${{ vars.DOMAIN }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: azure/login@v3
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: Run the new version on the server
+        run: |
+          {
+            echo "REPO=$GITHUB_REPOSITORY REGISTRY=ghcr.io/$GITHUB_REPOSITORY_OWNER TAG=$GITHUB_SHA"
+            cat deploy/deploy.sh
+          } > run.sh
+          az vm run-command invoke --resource-group kip-rg --name kip-vm \
+            --command-id RunShellScript --scripts @run.sh \
+            --query 'value[0].message' --output tsv | tee result.txt
+          # Azure reports success even when the script itself failed
+          grep -q '^DEPLOY_OK' result.txt
+      - name: Site answers over HTTPS
+        run: |
+          curl -fsS --retry 12 --retry-delay 5 --retry-all-errors -o /dev/null "https://$DOMAIN/"
+          test "$(curl -s -o /dev/null -w '%{http_code}' "https://$DOMAIN/api/v1/me")" = 401

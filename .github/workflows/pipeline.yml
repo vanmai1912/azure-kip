@@ -1,0 +1,30 @@
+# The only workflow that starts by itself: CI for every change, then CD for main
+name: Pipeline
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# A newer push makes a running check pointless, but a deploy must never stop halfway
+concurrency:
+  group: pipeline-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+    # The most any job inside may use; each job asks for less
+    permissions:
+      contents: read
+      packages: write
+
+  cd:
+    needs: ci
+    # Off until the DOMAIN variable is set in the repository settings
+    if: github.ref == 'refs/heads/main' && vars.DOMAIN != ''
+    uses: ./.github/workflows/cd.yml
+    permissions:
+      contents: read
+      id-token: write
+    secrets: inherit
