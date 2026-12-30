@@ -5,6 +5,9 @@ ENV NEXT_TELEMETRY_DISABLED=1
 COPY package.json yarn.lock ./
 RUN yarn install --frozen-lockfile
 COPY . .
+# Static pages contain the public address, so it is needed while building
+ARG SITE_URL
+ENV SITE_URL=$SITE_URL
 RUN yarn build
 
 FROM node:24-slim

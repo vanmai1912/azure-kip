@@ -1,6 +1,24 @@
 from fastapi import FastAPI
-app = FastAPI()
+from sqlalchemy import text
 
-@app.get("/")
-def main():
-    return {"message": "Hello World"}
+from app.database import SessionDep
+from app.errors import register_error_handlers
+from app.routers import attendance, auth, me, my_attendance
+
+app = FastAPI(title="Kip API")
+register_error_handlers(app)
+for module in (auth, me, attendance, my_attendance):
+  app.include_router(module.router, prefix="/api/v1")
+
+
+@app.get("/healthz")
+def healthz() -> dict[str, str]:
+  """The process is alive."""
+  return {"status": "ok"}
+
+
+@app.get("/readyz")
+def readyz(session: SessionDep) -> dict[str, str]:
+  """The database can be reached."""
+  session.execute(text("SELECT 1"))
+  return {"status": "ok"}

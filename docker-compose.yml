@@ -21,6 +21,9 @@ services:
       dockerfile: Dockerfile.dev
     environment:
       DATABASE_URL: postgresql+psycopg://kip:kip@db:5432/kip
+      # Local value only; production uses its own secret
+      JWT_SECRET: local-only-secret-do-not-use-in-production
+      COOKIE_SECURE: "false"
     ports:
       - "8000:8000"
     volumes:
@@ -32,9 +35,11 @@ services:
   web:
     image: node:24-slim
     working_dir: /code
-    command: sh -c "yarn install --frozen-lockfile && yarn dev -p 3005"
+    command: sh -c "yarn install --frozen-lockfile && yarn dev -p 3009"
+    environment:
+      API_URL: http://api:8000
     ports:
-      - "3005:3005"
+      - "3009:3009"
     volumes:
       - ./frontend:/code
       # Linux packages stay separate from the macOS ones

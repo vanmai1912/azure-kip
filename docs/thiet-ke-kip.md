@@ -145,7 +145,7 @@ GPS và IP đều có thể giả được. Đây là lớp kiểm tra cơ bản
 
 ## 2. Database
 
-Có 38 bảng, tạo dần theo giai đoạn. Cột và ràng buộc đầy đủ nằm trong [schema.sql](schema.sql).
+Có 39 bảng, tạo dần theo giai đoạn. Cột và ràng buộc đầy đủ nằm trong [schema.sql](schema.sql).
 
 ### Các bảng chính
 
@@ -175,6 +175,7 @@ erDiagram
 |---|---|---|---|
 | Tài khoản | `users` | Email đăng nhập, mật khẩu đã băm | 1 |
 | | `refresh_tokens` | Mỗi thiết bị đang đăng nhập một dòng | 1 |
+| | `login_failures` | Các lần đăng nhập sai gần đây, để giới hạn số lần thử | 1 |
 | | `password_reset_codes` | Mã OTP đã băm, số lần nhập sai | 2 |
 | Công ty | `companies` | Thông tin công ty, cách chấm công, bước thiết lập đang dở | 1 |
 | | `branches`, `job_titles` | Chi nhánh, chức danh | 1 |
@@ -221,6 +222,19 @@ Lịch 08:00–17:00, nghỉ trưa 60 phút, yêu cầu 480 phút. Nhân viên v
 | Giờ làm | Phần nằm trong lịch, trừ nghỉ trưa: 08:15–17:00 − 60 phút | 465 phút |
 | Tăng ca | Phần giao giữa giờ thực tế và giờ được duyệt: 17:00–18:00 | 60 phút |
 
+- Tính theo giờ và phút, bỏ giây: vào 08:00:59 vẫn là đúng giờ.
+- Ca làm chỉ khai số phút nghỉ thì coi giờ nghỉ nằm giữa ca. Ai về trước giờ nghỉ không bị trừ.
+- Không có ca vẫn chấm công được. Giờ vào, giờ ra được ghi lại nhưng giờ làm = 0, vì tăng ca cần đơn được duyệt.
+- Mỗi ngày công chỉ có một lần vào và một lần ra.
+
+### Lần bấm thuộc ngày công nào
+
+| Trường hợp | Tính vào |
+|---|---|
+| Ca đêm 22:00–06:00, ra lúc 06:05 sáng hôm sau | Ngày bắt đầu ca |
+| Ca bắt đầu 00:00, đến lúc 23:50 (sớm tối đa 2 giờ) | Ngày của ca đó |
+| Quên tan ca | Quá 6 giờ sau khi hết ca thì ngày đó thành "Quên tan ca", giờ làm = 0; lần bấm sau là ngày mới |
+
 ---
 
 ## 3. API
@@ -239,7 +253,7 @@ Lịch 08:00–17:00, nghỉ trưa 60 phút, yêu cầu 480 phút. Nhân viên v
 | Method | Đường dẫn | Quyền | Ghi chú | GĐ |
 |---|---|---|---|---|
 | POST | `/auth/register` | — | Tạo tài khoản, công ty và chi nhánh đầu tiên trong một transaction | 1 |
-| POST | `/auth/login` | — | Giới hạn số lần thử | 1 |
+| POST | `/auth/login` | — | Sai 10 lần trong 15 phút thì tạm chặn email đó (429) | 1 |
 | POST | `/auth/refresh` | — | Đổi refresh token mới | 1 |
 | POST | `/auth/logout` | Tất cả | Huỷ phiên của thiết bị này | 1 |
 | GET | `/me` | Tất cả | Tài khoản, các công ty, chi nhánh và quyền ở từng nơi | 1 |
@@ -403,6 +417,7 @@ Thanh xám là giờ theo lịch, phần xanh là giờ đã làm, đoạn viề
 
 | Đường dẫn Next.js | Màn | Quyền | GĐ |
 |---|---|---|---|
+| `/` | Giới thiệu, trang công khai cho Google | — | 1 |
 | `/login`, `/register`, `/forgot-password` | Vào hệ thống | — | 1–2 |
 | `/setup` | Thiết lập ban đầu | C | 1 |
 | `/w/[company]/today` | Hôm nay: ai đang làm, ai muộn, ai nghỉ | C Q | 1 |

@@ -6,5 +6,26 @@ dependencies = [
     "alembic>=1.20.1",
     "fastapi[standard]>=0.170.4",
     "psycopg[binary]>=3.3.11",
+    "pwdlib[argon2]>=0.4.2",
+    "pyjwt>=2.15.1",
     "sqlalchemy>=2.1.10",
 ]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "ruff>=0.17.8",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+
+[tool.ruff]
+indent-width = 2
+line-length = 100
+
+[tool.ruff.lint]
+select = ["B", "E", "F", "I", "UP"]
+# The formatter already wraps code; only long text is left
+ignore = ["E501"]

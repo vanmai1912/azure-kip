@@ -8,7 +8,7 @@ MD = (HERE / "thiet-ke-kip.md").read_text()
 SQL = (HERE / "schema.sql").read_text()
 
 GROUPS = [
-    ("Tài khoản", ["users", "refresh_tokens", "password_reset_codes"]),
+    ("Tài khoản", ["users", "refresh_tokens", "login_failures", "password_reset_codes"]),
     ("Công ty", ["companies", "branches", "job_titles"]),
     ("Nhân viên", ["employments", "branch_managers", "employment_reviews"]),
     ("Lịch làm", ["work_schedules", "work_schedule_days", "shifts", "employment_schedules", "employment_shifts"]),
@@ -23,6 +23,7 @@ GROUPS = [
 # table -> (what one row means, table-level rules)
 TABLES = {
     "users": ("Mỗi người một dòng. Dùng chung một tài khoản cho mọi công ty.", []),
+    "login_failures": ("Các lần đăng nhập sai trong 15 phút gần nhất. Đăng nhập đúng thì xoá.", []),
     "refresh_tokens": ("Mỗi thiết bị đang đăng nhập một dòng. Huỷ hết các dòng là đăng xuất khỏi mọi nơi.", []),
     "password_reset_codes": ("Mã OTP khi quên mật khẩu.", []),
     "companies": ("Mỗi công ty một dòng.", []),
@@ -72,6 +73,7 @@ COLS = {
     "series_id": "Quy tắc lặp", "schedule_id": "Lịch cố định", "shift_id": "Ca", "place_id": "Nơi chấm công", "category_id": "Loại việc", "decided_by": "Người quyết định",
     "users.email": "Email đăng nhập, không phân biệt hoa thường", "users.password_hash": "Mật khẩu đã băm", "users.display_name": "Tên hiển thị", "users.locale": "Ngôn ngữ",
     "users.must_change_password": "Bắt đổi mật khẩu ở lần đăng nhập đầu", "users.is_platform_admin": "Quản trị hệ thống Kíp",
+    "login_failures.email": "Email đã nhập, kể cả email chưa có tài khoản", "login_failures.occurred_at": "Lúc nhập sai",
     "refresh_tokens.token_hash": "Token đã băm", "refresh_tokens.user_agent": "Trình duyệt, thiết bị", "refresh_tokens.revoked_at": "Lúc bị huỷ",
     "password_reset_codes.code_hash": "Mã OTP đã băm", "password_reset_codes.attempts": "Số lần nhập sai", "password_reset_codes.used_at": "Lúc đã dùng",
     "companies.owner_user_id": "Chủ công ty", "companies.company_type": "Loại hình", "companies.size_range": "Quy mô", "companies.representative_name": "Người đại diện",
@@ -85,7 +87,7 @@ COLS = {
     "leave_types.is_paid": "Có lương hay không", "leave_types.days_per_year": "Số ngày mỗi năm", "leave_types.carry_over": "Phép dư chuyển sang năm sau. Không thì huỷ", "leave_types.applies_to": "Áp dụng cho ai", "leave_types.archived_at": "Lúc ẩn đi",
     "leave_balances.year": "Năm", "leave_balances.granted_days": "Số ngày được cấp", "leave_balances.carried_days": "Số ngày chuyển từ năm trước",
     "check_in_places.kind": "GPS hoặc mạng", "check_in_places.latitude": "Vĩ độ", "check_in_places.longitude": "Kinh độ", "check_in_places.radius_m": "Khoảng cách cho phép, mét", "check_in_places.ip_range": "Dải IP công khai của công ty", "check_in_place_branches.is_primary": "Là chi nhánh chính",
-    "attendance_days.work_date": "Ngày công", "attendance_days.planned_start_at": "Giờ vào theo lịch", "attendance_days.planned_end_at": "Giờ ra theo lịch", "attendance_days.required_minutes": "Số phút yêu cầu", "attendance_days.check_in_at": "Giờ vào thực tế", "attendance_days.check_out_at": "Giờ ra thực tế",
+    "attendance_days.work_date": "Ngày công", "attendance_days.planned_start_at": "Giờ vào theo lịch", "attendance_days.planned_end_at": "Giờ ra theo lịch", "attendance_days.break_start_at": "Bắt đầu nghỉ giữa ca theo lịch", "attendance_days.break_end_at": "Hết nghỉ giữa ca theo lịch", "attendance_days.required_minutes": "Số phút yêu cầu", "attendance_days.check_in_at": "Giờ vào thực tế", "attendance_days.check_out_at": "Giờ ra thực tế",
     "attendance_days.worked_minutes": "Số phút đã làm", "attendance_days.late_minutes": "Số phút đi muộn", "attendance_days.early_minutes": "Số phút về sớm", "attendance_days.overtime_minutes": "Số phút tăng ca được duyệt", "attendance_days.leave_minutes": "Số phút nghỉ phép có lương",
     "attendance_events.kind": "Vào ca hoặc tan ca", "attendance_events.occurred_at": "Lúc bấm, lấy theo giờ server", "attendance_events.latitude": "Vĩ độ", "attendance_events.longitude": "Kinh độ", "attendance_events.accuracy_m": "Sai số GPS, mét", "attendance_events.distance_m": "Khoảng cách tới nơi chấm công, mét", "attendance_events.ip_address": "IP của người bấm",
     "attendance_events.gps_place_id": "Vị trí khớp", "attendance_events.network_place_id": "Mạng khớp", "attendance_events.result": "Hợp lệ, sai vị trí, sai mạng, sai cả hai",
@@ -103,140 +105,140 @@ ROLE_LONG = {"C": "chủ công ty", "Q": "quản lý", "N": "nhân viên", "H": 
 
 
 def split_top(body):
-    """Split a CREATE TABLE body on commas that are not inside parentheses or brackets."""
-    parts, depth, cur = [], 0, ""
-    for ch in body:
-        depth += (ch in "([") - (ch in ")]")
-        if ch == "," and depth == 0:
-            parts.append(cur)
-            cur = ""
-        else:
-            cur += ch
-    return [re.sub(r"\s+", " ", p).strip() for p in parts + [cur] if p.strip()]
+  """Split a CREATE TABLE body on commas that are not inside parentheses or brackets."""
+  parts, depth, cur = [], 0, ""
+  for ch in body:
+    depth += (ch in "([") - (ch in ")]")
+    if ch == "," and depth == 0:
+      parts.append(cur)
+      cur = ""
+    else:
+      cur += ch
+  return [re.sub(r"\s+", " ", p).strip() for p in parts + [cur] if p.strip()]
 
 
 def parse_sql():
-    out = {}
-    for m in re.finditer(r"((?:--[^\n]*\n)*)CREATE TABLE (\w+) \((.*?)\n\);((?:\nCREATE[^;]*;|\n--(?! \[P)(?! -)[^\n]*)*)", SQL, re.S):
-        phase = re.search(r"\[P(\d)\]", m[1])[1]
-        body = re.sub(r"--[^\n]*", "", m[3])
-        cols, pk = [], []
-        for part in split_top(body):
-            if re.match(r"(UNIQUE|CHECK|EXCLUDE|PRIMARY KEY)\b", part):
-                if part.startswith("PRIMARY KEY"):
-                    pk = re.search(r"\((.*)\)", part)[1].split(", ")
-                continue
-            name, rest = part.split(" ", 1)
-            cut = re.search(r" (GENERATED|PRIMARY|NOT NULL|UNIQUE|DEFAULT|CHECK|REFERENCES)\b", " " + rest)
-            kind = (" " + rest)[: cut.start()].strip() if cut else rest
-            fk = re.search(r"REFERENCES (\w+)", rest)
-            allowed = re.search(r"IN \((.*?)\)", rest)
-            default = re.search(r"DEFAULT ('[^']*'|[\w()]+)", rest)
-            cols.append(dict(name=name, type=kind, pk="PRIMARY KEY" in rest, required="NOT NULL" in rest or "PRIMARY KEY" in rest, unique=" UNIQUE" in rest,
-                             fk=fk and fk[1], allowed=allowed and re.findall(r"'([^']*)'", allowed[1]), default=default and default[1]))
-        for c in cols:
-            c["pk"] = c["pk"] or c["name"] in pk
-        out[m[2]] = dict(phase=phase, cols=cols, sql=(f"CREATE TABLE {m[2]} ({m[3]}\n);" + m[4]).strip())
-    return out
+  out = {}
+  for m in re.finditer(r"((?:--[^\n]*\n)*)CREATE TABLE (\w+) \((.*?)\n\);((?:\nCREATE[^;]*;|\n--(?! \[P)(?! -)[^\n]*)*)", SQL, re.S):
+    phase = re.search(r"\[P(\d)\]", m[1])[1]
+    body = re.sub(r"--[^\n]*", "", m[3])
+    cols, pk = [], []
+    for part in split_top(body):
+      if re.match(r"(UNIQUE|CHECK|EXCLUDE|PRIMARY KEY)\b", part):
+        if part.startswith("PRIMARY KEY"):
+          pk = re.search(r"\((.*)\)", part)[1].split(", ")
+        continue
+      name, rest = part.split(" ", 1)
+      cut = re.search(r" (GENERATED|PRIMARY|NOT NULL|UNIQUE|DEFAULT|CHECK|REFERENCES)\b", " " + rest)
+      kind = (" " + rest)[: cut.start()].strip() if cut else rest
+      fk = re.search(r"REFERENCES (\w+)", rest)
+      allowed = re.search(r"IN \((.*?)\)", rest)
+      default = re.search(r"DEFAULT ('[^']*'|[\w()]+)", rest)
+      cols.append(dict(name=name, type=kind, pk="PRIMARY KEY" in rest, required="NOT NULL" in rest or "PRIMARY KEY" in rest, unique=" UNIQUE" in rest,
+                       fk=fk and fk[1], allowed=allowed and re.findall(r"'([^']*)'", allowed[1]), default=default and default[1]))
+    for c in cols:
+      c["pk"] = c["pk"] or c["name"] in pk
+    out[m[2]] = dict(phase=phase, cols=cols, sql=(f"CREATE TABLE {m[2]} ({m[3]}\n);" + m[4]).strip())
+  return out
 
 
 def inline(text, roles=ROLE_LONG):
-    """Markdown inline syntax to HTML. Role letters are spelled out outside code."""
-    out = []
-    for i, part in enumerate(re.split(r"`([^`]*)`", text)):
-        if i % 2:
-            out.append(f"<code>{html.escape(part)}</code>" if part not in TABLES else f'<a class="t" href="#t-{part}">{part}</a>')
-            continue
-        part = html.escape(part, quote=False)
-        part = re.sub(r"(?<![\w/])([CQNH])(?![\w/=])(?! =)", lambda m: roles[m[1]], part)
-        part = part.replace("GĐ", "Giai đoạn")
-        part = re.sub(r"\[([^\]]+)\]\(([^)]+)\)", lambda m: f'<a href="{"#database" if m[2] == "schema.sql" else m[2]}">{m[1]}</a>', part)
-        out.append(part)
-    text = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", "".join(out))
-    # spelling out a role letter can leave a lower-case sentence start
-    return re.sub(r"(^|[.:] )((?:<b>)?)(chủ công ty|quản lý|nhân viên|quản trị)", lambda m: m[1] + m[2] + m[3][0].upper() + m[3][1:], text)
+  """Markdown inline syntax to HTML. Role letters are spelled out outside code."""
+  out = []
+  for i, part in enumerate(re.split(r"`([^`]*)`", text)):
+    if i % 2:
+      out.append(f"<code>{html.escape(part)}</code>" if part not in TABLES else f'<a class="t" href="#t-{part}">{part}</a>')
+      continue
+    part = html.escape(part, quote=False)
+    part = re.sub(r"(?<![\w/])([CQNH])(?![\w/=])(?! =)", lambda m: roles[m[1]], part)
+    part = part.replace("GĐ", "Giai đoạn")
+    part = re.sub(r"\[([^\]]+)\]\(([^)]+)\)", lambda m: f'<a href="{"#database" if m[2] == "schema.sql" else m[2]}">{m[1]}</a>', part)
+    out.append(part)
+  text = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", "".join(out))
+  # spelling out a role letter can leave a lower-case sentence start
+  return re.sub(r"(^|[.:] )((?:<b>)?)(chủ công ty|quản lý|nhân viên|quản trị)", lambda m: m[1] + m[2] + m[3][0].upper() + m[3][1:], text)
 
 
 def slug(text):
-    import unicodedata
-    text = unicodedata.normalize("NFD", text.lower().replace("đ", "d"))
-    return re.sub(r"[^a-z0-9]+", "-", "".join(c for c in text if not unicodedata.combining(c))).strip("-")
+  import unicodedata
+  text = unicodedata.normalize("NFD", text.lower().replace("đ", "d"))
+  return re.sub(r"[^a-z0-9]+", "-", "".join(c for c in text if not unicodedata.combining(c))).strip("-")
 
 
 def phases(text):
-    nums = [int(n) for n in re.findall(r"\d", text)]
-    return " ".join(str(n) for n in range(nums[0], nums[-1] + 1)) if nums else ""
+  nums = [int(n) for n in re.findall(r"\d", text)]
+  return " ".join(str(n) for n in range(nums[0], nums[-1] + 1)) if nums else ""
 
 
 def md_table(rows):
-    cells = [[c.strip() for c in re.split(r"(?<!\\)\|", r.strip().strip("|"))] for r in rows]
-    head, body = cells[0], cells[2:]
-    names = {"GĐ": "Giai đoạn", "": ""}
-    out = ["<div class='scroll'><table><thead><tr>" + "".join(f"<th{' class=p' if h == 'GĐ' else ''}>{names.get(h, h)}</th>" for h in head) + "</tr></thead><tbody>"]
-    gd = head.index("GĐ") if "GĐ" in head else None
-    for r in body:
-        attr = f' data-p="{phases(r[gd])}"' if gd is not None else ""
-        tds = []
-        for h, c in zip(head, r):
-            if h == "Quyền":
-                val = c if c == "—" else re.sub(r"\b([CQNH])\b", lambda m: ROLE_SHORT[m[1]], re.sub(r"(?<=[CQNH]) (?=[CQNH]\b)", ", ", c))
-            elif h == "Mã màu":
-                val = re.sub(r"`(#\w{6})`", r'<span class="sw" style="background:\1"></span><code>\1</code>', c)
-            else:
-                val = inline(c)
-            cls = {"GĐ": "p", "Method": "m", "Quyền": "q", "Đường dẫn": "u"}.get(h, "")
-            tds.append(f"<td{f' class={cls}' if cls else ''}>{val}</td>")
-        out.append(f"<tr{attr}>{''.join(tds)}</tr>")
-    return "".join(out) + "</tbody></table></div>"
+  cells = [[c.strip() for c in re.split(r"(?<!\\)\|", r.strip().strip("|"))] for r in rows]
+  head, body = cells[0], cells[2:]
+  names = {"GĐ": "Giai đoạn", "": ""}
+  out = ["<div class='scroll'><table><thead><tr>" + "".join(f"<th{' class=p' if h == 'GĐ' else ''}>{names.get(h, h)}</th>" for h in head) + "</tr></thead><tbody>"]
+  gd = head.index("GĐ") if "GĐ" in head else None
+  for r in body:
+    attr = f' data-p="{phases(r[gd])}"' if gd is not None else ""
+    tds = []
+    for h, c in zip(head, r):
+      if h == "Quyền":
+        val = c if c == "—" else re.sub(r"\b([CQNH])\b", lambda m: ROLE_SHORT[m[1]], re.sub(r"(?<=[CQNH]) (?=[CQNH]\b)", ", ", c))
+      elif h == "Mã màu":
+        val = re.sub(r"`(#\w{6})`", r'<span class="sw" style="background:\1"></span><code>\1</code>', c)
+      else:
+        val = inline(c)
+      cls = {"GĐ": "p", "Method": "m", "Quyền": "q", "Đường dẫn": "u"}.get(h, "")
+      tds.append(f"<td{f' class={cls}' if cls else ''}>{val}</td>")
+    out.append(f"<tr{attr}>{''.join(tds)}</tr>")
+  return "".join(out) + "</tbody></table></div>"
 
 
 def md_blocks(text, prefix):
-    """Convert the small Markdown subset used by the design file. Returns (html, [(id, title)])."""
-    out, toc, lines, i = [], [], text.strip().split("\n"), 0
-    while i < len(lines):
-        ln = lines[i]
-        if ln.startswith("### "):
-            t = ln[4:]
-            toc.append((f"{prefix}-{slug(t)}", t))
-            out.append(f'<h3 id="{prefix}-{slug(t)}">{html.escape(t)}</h3>')
-        elif ln.startswith("|"):
-            j = i
-            while j < len(lines) and lines[j].startswith("|"):
-                j += 1
-            out.append(md_table(lines[i:j]))
-            i = j - 1
-        elif ln.startswith("- "):
-            j = i
-            while j < len(lines) and lines[j].startswith("- "):
-                j += 1
-            out.append("<ul>" + "".join(f"<li>{inline(x[2:])}</li>" for x in lines[i:j]) + "</ul>")
-            i = j - 1
-        elif ln.strip() and ln != "---":
-            out.append(f"<p>{inline(ln)}</p>")
-        i += 1
-    return "\n".join(out), toc
+  """Convert the small Markdown subset used by the design file. Returns (html, [(id, title)])."""
+  out, toc, lines, i = [], [], text.strip().split("\n"), 0
+  while i < len(lines):
+    ln = lines[i]
+    if ln.startswith("### "):
+      t = ln[4:]
+      toc.append((f"{prefix}-{slug(t)}", t))
+      out.append(f'<h3 id="{prefix}-{slug(t)}">{html.escape(t)}</h3>')
+    elif ln.startswith("|"):
+      j = i
+      while j < len(lines) and lines[j].startswith("|"):
+        j += 1
+      out.append(md_table(lines[i:j]))
+      i = j - 1
+    elif ln.startswith("- "):
+      j = i
+      while j < len(lines) and lines[j].startswith("- "):
+        j += 1
+      out.append("<ul>" + "".join(f"<li>{inline(x[2:])}</li>" for x in lines[i:j]) + "</ul>")
+      i = j - 1
+    elif ln.strip() and ln != "---":
+      out.append(f"<p>{inline(ln)}</p>")
+    i += 1
+  return "\n".join(out), toc
 
 
 def diagram():
-    """Main tables only. Every line reads: one row on the 'one' side has many rows on the other."""
-    box = {"users": (20, 150), "companies": (20, 30), "branches": (270, 30), "employments": (270, 150), "branch_managers": (560, 20), "employment_schedules": (560, 74), "employment_shifts": (560, 128),
-           "attendance_days": (560, 182), "attendance_events": (560, 236), "requests": (560, 290), "task_assignees": (560, 344), "tasks": (270, 344), "task_reports": (20, 344), "task_series": (270, 440), "leave_types": (270, 290)}
-    label = {"users": "Tài khoản", "companies": "Công ty", "branches": "Chi nhánh", "employments": "Nhân viên", "branch_managers": "Người quản lý", "employment_schedules": "Lịch toàn thời gian", "employment_shifts": "Ca bán thời gian", "attendance_days": "Công theo ngày",
-             "attendance_events": "Nhật ký bấm", "requests": "Đơn từ", "task_assignees": "Người làm việc", "tasks": "Công việc", "task_reports": "Báo cáo", "task_series": "Quy tắc lặp", "leave_types": "Loại phép"}
-    w, hgt, s, dots = 190, 44, [], []
-    mid = lambda k: (box[k][0], box[k][1] + hgt / 2)
-    def path(d, many=None):
-        s.append(f'<path d="{d}"/>')
-        if many:
-            dots.append(f'<circle cx="{many[0]}" cy="{many[1]}" r="4"/>')
-    path("M210 52H270", (270, 52)); path("M115 150V74", (115, 74)); path("M210 172H270", (270, 172)); path("M365 74V150", (365, 150))
-    for k in ["branch_managers", "employment_schedules", "employment_shifts", "attendance_days", "attendance_events", "requests", "task_assignees"]:
-        y = mid(k)[1]
-        path(f"M460 172H510V{y}H560", (560, y))
-    path("M460 312H560", (560, 312)); path("M460 366H560", (560, 366)); path("M270 366H210"); path("M365 440V388", (365, 388))
-    for k, (x, y) in box.items():
-        s.append(f'<a href="#t-{k}"><rect x="{x}" y="{y}" width="{w}" height="{hgt}" rx="11"/><text x="{x + 14}" y="{y + 19}" class="a">{label[k]}</text><text x="{x + 14}" y="{y + 35}" class="b">{k}</text></a>')
-    return f'<div class="scroll"><svg class="erd" viewBox="0 0 770 500" role="img" aria-label="Sơ đồ quan hệ giữa các bảng chính">{"".join(s + dots)}</svg></div><p class="hint">Đầu có chấm tròn là phía "nhiều". Ví dụ một công ty có nhiều chi nhánh. Bấm vào ô để xem bảng.</p>'
+  """Main tables only. Every line reads: one row on the 'one' side has many rows on the other."""
+  box = {"users": (20, 150), "companies": (20, 30), "branches": (270, 30), "employments": (270, 150), "branch_managers": (560, 20), "employment_schedules": (560, 74), "employment_shifts": (560, 128),
+         "attendance_days": (560, 182), "attendance_events": (560, 236), "requests": (560, 290), "task_assignees": (560, 344), "tasks": (270, 344), "task_reports": (20, 344), "task_series": (270, 440), "leave_types": (270, 290)}
+  label = {"users": "Tài khoản", "companies": "Công ty", "branches": "Chi nhánh", "employments": "Nhân viên", "branch_managers": "Người quản lý", "employment_schedules": "Lịch toàn thời gian", "employment_shifts": "Ca bán thời gian", "attendance_days": "Công theo ngày",
+           "attendance_events": "Nhật ký bấm", "requests": "Đơn từ", "task_assignees": "Người làm việc", "tasks": "Công việc", "task_reports": "Báo cáo", "task_series": "Quy tắc lặp", "leave_types": "Loại phép"}
+  w, hgt, s, dots = 190, 44, [], []
+  mid = lambda k: (box[k][0], box[k][1] + hgt / 2)
+  def path(d, many=None):
+    s.append(f'<path d="{d}"/>')
+    if many:
+      dots.append(f'<circle cx="{many[0]}" cy="{many[1]}" r="4"/>')
+  path("M210 52H270", (270, 52)); path("M115 150V74", (115, 74)); path("M210 172H270", (270, 172)); path("M365 74V150", (365, 150))
+  for k in ["branch_managers", "employment_schedules", "employment_shifts", "attendance_days", "attendance_events", "requests", "task_assignees"]:
+    y = mid(k)[1]
+    path(f"M460 172H510V{y}H560", (560, y))
+  path("M460 312H560", (560, 312)); path("M460 366H560", (560, 366)); path("M270 366H210"); path("M365 440V388", (365, 388))
+  for k, (x, y) in box.items():
+    s.append(f'<a href="#t-{k}"><rect x="{x}" y="{y}" width="{w}" height="{hgt}" rx="11"/><text x="{x + 14}" y="{y + 19}" class="a">{label[k]}</text><text x="{x + 14}" y="{y + 35}" class="b">{k}</text></a>')
+  return f'<div class="scroll"><svg class="erd" viewBox="0 0 770 500" role="img" aria-label="Sơ đồ quan hệ giữa các bảng chính">{"".join(s + dots)}</svg></div><p class="hint">Đầu có chấm tròn là phía "nhiều". Ví dụ một công ty có nhiều chi nhánh. Bấm vào ô để xem bảng.</p>'
 
 
 # (title, link into ui-mau.html, phases)
@@ -258,46 +260,46 @@ SCREENS = [
 
 
 def screens_html():
-    """Gallery of every screen. Previews are the real prototype in small lazy frames, so they never go stale."""
-    out, toc = [], []
-    for group, items in SCREENS:
-        gid = "man-hinh-" + slug(group)
-        toc.append((gid, group))
-        cards = []
-        for title, link, phase in items:
-            query, anchor = link.split("#")
-            thumb = f"ui-mau.html{query + '&' if query else '?'}thumb#{anchor}"
-            cards.append(f'<a class="shot" data-p="{phase}" href="ui-mau.html{html.escape(link)}" target="_blank"><span class="fr"><iframe src="{html.escape(thumb)}" loading="lazy" tabindex="-1" aria-hidden="true" title=""></iframe></span><b>{title}</b><span>Giai đoạn {phase.replace(" ", "–")}</span></a>')
-        out.append(f'<h3 id="{gid}">{group}</h3><div class="shots">{"".join(cards)}</div>')
-    return "".join(out), toc
+  """Gallery of every screen. Previews are the real prototype in small lazy frames, so they never go stale."""
+  out, toc = [], []
+  for group, items in SCREENS:
+    gid = "man-hinh-" + slug(group)
+    toc.append((gid, group))
+    cards = []
+    for title, link, phase in items:
+      query, anchor = link.split("#")
+      thumb = f"ui-mau.html{query + '&' if query else '?'}thumb#{anchor}"
+      cards.append(f'<a class="shot" data-p="{phase}" href="ui-mau.html{html.escape(link)}" target="_blank"><span class="fr"><iframe src="{html.escape(thumb)}" loading="lazy" tabindex="-1" aria-hidden="true" title=""></iframe></span><b>{title}</b><span>Giai đoạn {phase.replace(" ", "–")}</span></a>')
+    out.append(f'<h3 id="{gid}">{group}</h3><div class="shots">{"".join(cards)}</div>')
+  return "".join(out), toc
 
 
 def schema_html(tables):
-    out, toc = [], []
-    for g, names in GROUPS:
-        gid = "nhom-" + slug(g)
-        toc.append((gid, "Bảng: " + g))
-        out.append(f'<h3 id="{gid}">{g}</h3>')
-        for n in names:
-            t = tables[n]
-            about, rules = TABLES[n]
-            rows = []
-            for c in t["cols"]:
-                note = COLS.get(f"{n}.{c['name']}") or COLS.get(c["name"])
-                assert note, f"no Vietnamese note for {n}.{c['name']}"
-                extra = []
-                if c["fk"]:
-                    extra.append(f'Trỏ tới <a class="t" href="#t-{c["fk"]}">{c["fk"]}</a>')
-                if c["unique"]:
-                    extra.append("Không trùng")
-                if c["allowed"]:
-                    extra.append(" ".join(f"<code>{a}</code>" for a in c["allowed"]))
-                if c["default"] and c["default"] != "now()":
-                    extra.append(f"Mặc định <code>{html.escape(c['default'])}</code>")
-                rows.append(f'<tr><td><code class="c">{c["name"]}</code>{"<span class=k>khoá chính</span>" if c["pk"] else ""}</td><td class="ty">{c["type"]}</td><td class="rq">{"Có" if c["required"] or c["pk"] else ""}</td><td>{note}{f"<div class=ex>{'. '.join(extra)}</div>" if extra else ""}</td></tr>')
-            rule = "<ul class='rules'>" + "".join(f"<li>{r}</li>" for r in rules) + "</ul>" if rules else ""
-            out.append(f'<section class="tb" id="t-{n}" data-p="{t["phase"]}"><header><h4>{n}</h4><span>Giai đoạn {t["phase"]}</span></header><p>{about}</p><div class="scroll"><table><thead><tr><th>Cột</th><th>Kiểu</th><th>Bắt buộc</th><th>Ý nghĩa</th></tr></thead><tbody>{"".join(rows)}</tbody></table></div>{rule}<details><summary>Xem câu lệnh SQL</summary><pre>{html.escape(t["sql"])}</pre></details></section>')
-    return "\n".join(out), toc
+  out, toc = [], []
+  for g, names in GROUPS:
+    gid = "nhom-" + slug(g)
+    toc.append((gid, "Bảng: " + g))
+    out.append(f'<h3 id="{gid}">{g}</h3>')
+    for n in names:
+      t = tables[n]
+      about, rules = TABLES[n]
+      rows = []
+      for c in t["cols"]:
+        note = COLS.get(f"{n}.{c['name']}") or COLS.get(c["name"])
+        assert note, f"no Vietnamese note for {n}.{c['name']}"
+        extra = []
+        if c["fk"]:
+          extra.append(f'Trỏ tới <a class="t" href="#t-{c["fk"]}">{c["fk"]}</a>')
+        if c["unique"]:
+          extra.append("Không trùng")
+        if c["allowed"]:
+          extra.append(" ".join(f"<code>{a}</code>" for a in c["allowed"]))
+        if c["default"] and c["default"] != "now()":
+          extra.append(f"Mặc định <code>{html.escape(c['default'])}</code>")
+        rows.append(f'<tr><td><code class="c">{c["name"]}</code>{"<span class=k>khoá chính</span>" if c["pk"] else ""}</td><td class="ty">{c["type"]}</td><td class="rq">{"Có" if c["required"] or c["pk"] else ""}</td><td>{note}{f"<div class=ex>{'. '.join(extra)}</div>" if extra else ""}</td></tr>')
+      rule = "<ul class='rules'>" + "".join(f"<li>{r}</li>" for r in rules) + "</ul>" if rules else ""
+      out.append(f'<section class="tb" id="t-{n}" data-p="{t["phase"]}"><header><h4>{n}</h4><span>Giai đoạn {t["phase"]}</span></header><p>{about}</p><div class="scroll"><table><thead><tr><th>Cột</th><th>Kiểu</th><th>Bắt buộc</th><th>Ý nghĩa</th></tr></thead><tbody>{"".join(rows)}</tbody></table></div>{rule}<details><summary>Xem câu lệnh SQL</summary><pre>{html.escape(t["sql"])}</pre></details></section>')
+  return "\n".join(out), toc
 
 
 CSS = """
@@ -355,34 +357,34 @@ document.querySelectorAll('main h2, main h3').forEach(h => seen.observe(h));
 
 
 def main():
-    tables = parse_sql()
-    listed = [n for _, names in GROUPS for n in names]
-    assert sorted(listed) == sorted(tables) == sorted(TABLES) and len(tables) == SQL.count("\nCREATE TABLE"), "table lists differ"
+  tables = parse_sql()
+  listed = [n for _, names in GROUPS for n in names]
+  assert sorted(listed) == sorted(tables) == sorted(TABLES) and len(tables) == SQL.count("\nCREATE TABLE"), "table lists differ"
 
-    chapters = re.split(r"^## \d+\. ", MD, flags=re.M)[1:]
-    ids = {"Danh sách chức năng": "chuc-nang", "Database": "database", "API": "api", "UI": "ui", "Câu hỏi chưa chốt": "cau-hoi"}
-    shots, toc = screens_html()
-    body = [f'<h2 id="man-hinh">Các màn UI</h2><p>Bấm vào một màn để mở và dùng thử. Dữ liệu là mẫu.</p>{shots}']
-    nav = ['<a class="h" href="#man-hinh">Các màn UI</a>'] + [f'<a href="#{i}">{t}</a>' for i, t in toc]
-    for ch in chapters:
-        title, text = ch.split("\n", 1)
-        cid = ids[title.strip()]
-        nav.append(f'<a class="h" href="#{cid}">{title.strip()}</a>')
-        body.append(f'<h2 id="{cid}">{title.strip()}</h2>')
-        if cid == "database":
-            # the diagram and the per-table sections replace the Mermaid block and the plain table list
-            text = re.sub(r"```mermaid.*?```", "@@ERD@@", text, flags=re.S)
-            text = re.sub(r"### Danh sách bảng\n.*?(?=### )", "", text, flags=re.S)
-            text = re.sub(r" Cột và ràng buộc đầy đủ nằm trong \[schema\.sql\]\(schema\.sql\)\.", "", text)
-        content, toc = md_blocks(text, cid)
-        content = content.replace("<p>@@ERD@@</p>", diagram())
-        if cid == "database":
-            extra, more = schema_html(tables)
-            content, toc = content + extra, toc + more
-        body.append(content)
-        nav += [f'<a href="#{i}">{html.escape(t)}</a>' for i, t in toc]
+  chapters = re.split(r"^## \d+\. ", MD, flags=re.M)[1:]
+  ids = {"Danh sách chức năng": "chuc-nang", "Database": "database", "API": "api", "UI": "ui", "Câu hỏi chưa chốt": "cau-hoi"}
+  shots, toc = screens_html()
+  body = [f'<h2 id="man-hinh">Các màn UI</h2><p>Bấm vào một màn để mở và dùng thử. Dữ liệu là mẫu.</p>{shots}']
+  nav = ['<a class="h" href="#man-hinh">Các màn UI</a>'] + [f'<a href="#{i}">{t}</a>' for i, t in toc]
+  for ch in chapters:
+    title, text = ch.split("\n", 1)
+    cid = ids[title.strip()]
+    nav.append(f'<a class="h" href="#{cid}">{title.strip()}</a>')
+    body.append(f'<h2 id="{cid}">{title.strip()}</h2>')
+    if cid == "database":
+      # the diagram and the per-table sections replace the Mermaid block and the plain table list
+      text = re.sub(r"```mermaid.*?```", "@@ERD@@", text, flags=re.S)
+      text = re.sub(r"### Danh sách bảng\n.*?(?=### )", "", text, flags=re.S)
+      text = re.sub(r" Cột và ràng buộc đầy đủ nằm trong \[schema\.sql\]\(schema\.sql\)\.", "", text)
+    content, toc = md_blocks(text, cid)
+    content = content.replace("<p>@@ERD@@</p>", diagram())
+    if cid == "database":
+      extra, more = schema_html(tables)
+      content, toc = content + extra, toc + more
+    body.append(content)
+    nav += [f'<a href="#{i}">{html.escape(t)}</a>' for i, t in toc]
 
-    page = f"""<!DOCTYPE html>
+  page = f"""<!DOCTYPE html>
 <html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Kíp – thiết kế</title><style>{CSS}</style></head>
 <body><div class="wrap"><nav aria-label="Mục lục"><div class="mark">Kíp</div>{''.join(nav)}</nav><main>
 <div class="bar"><span>Giai đoạn</span><div class="seg"><button data-v="0" aria-pressed="true">Tất cả</button>{''.join(f'<button data-v="{n}" aria-pressed="false">{n}</button>' for n in range(1, 5))}</div></div>
@@ -391,8 +393,8 @@ def main():
 <div class="links"><a href="#man-hinh">Xem các màn UI</a></div>
 {''.join(body)}
 </main></div><script>{JS}</script></body></html>"""
-    (HERE / "thiet-ke-kip.html").write_text(page)
-    print(f"thiet-ke-kip.html: {len(tables)} tables, {sum(len(t['cols']) for t in tables.values())} columns")
+  (HERE / "thiet-ke-kip.html").write_text(page)
+  print(f"thiet-ke-kip.html: {len(tables)} tables, {sum(len(t['cols']) for t in tables.values())} columns")
 
 
 main()

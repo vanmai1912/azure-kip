@@ -32,6 +32,15 @@ CREATE TABLE refresh_tokens (
 );
 CREATE INDEX ON refresh_tokens (user_id);
 
+-- [P1] Recent failed logins. Kept here so every server shares the same limit.
+CREATE TABLE login_failures (
+  id          bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  email       citext NOT NULL,
+  occurred_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX ON login_failures (email);
+CREATE INDEX ON login_failures (occurred_at);
+
 -- [P2] OTP for forgot password. Only the hash is stored.
 CREATE TABLE password_reset_codes (
   id         bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -292,21 +301,25 @@ CREATE TABLE attendance_days (
   work_date        date NOT NULL,
   planned_start_at timestamptz,
   planned_end_at   timestamptz,
+  break_start_at   timestamptz,
+  break_end_at     timestamptz,
   required_minutes integer NOT NULL DEFAULT 0 CHECK (required_minutes >= 0),
   check_in_at      timestamptz,
   check_out_at     timestamptz,
   worked_minutes   integer NOT NULL DEFAULT 0 CHECK (worked_minutes >= 0),
   late_minutes     integer NOT NULL DEFAULT 0 CHECK (late_minutes >= 0),
   early_minutes    integer NOT NULL DEFAULT 0 CHECK (early_minutes >= 0),
-  overtime_minutes integer NOT NULL DEFAULT 0 CHECK (overtime_minutes >= 0),
-  leave_minutes    integer NOT NULL DEFAULT 0 CHECK (leave_minutes >= 0),
+  overtime_minutes integer NOT NULL DEFAULT 0 CHECK (overtime_minutes >= 0), -- added with overtime requests
+  leave_minutes    integer NOT NULL DEFAULT 0 CHECK (leave_minutes >= 0),    -- added with leave requests
   updated_at       timestamptz NOT NULL DEFAULT now(),
   UNIQUE (employment_id, work_date),
-  CHECK (check_out_at IS NULL OR (check_in_at IS NOT NULL AND check_out_at > check_in_at))
+  CHECK (check_out_at IS NULL OR (check_in_at IS NOT NULL AND check_out_at > check_in_at)),
+  CHECK ((break_start_at IS NULL) = (break_end_at IS NULL))
 );
 CREATE INDEX ON attendance_days (branch_id, work_date);
 
 -- [P1] Raw log of every button press, including rejected ones. Never updated.
+-- The location, network and result columns are added in P2, together with those checks.
 CREATE TABLE attendance_events (
   id            bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   employment_id bigint NOT NULL REFERENCES employments ON DELETE CASCADE,
