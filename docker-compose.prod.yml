@@ -1,0 +1,17 @@
+# Production images: used by CI/CD to build and push, and locally to try them out
+name: kip-prod
+
+services:
+  api:
+    image: ${REGISTRY:-local}/kip-api:${TAG:-latest}
+    build: ./backend
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-}
+    ports:
+      - "8000:8000"
+
+  web:
+    image: ${REGISTRY:-local}/kip-web:${TAG:-latest}
+    build: ./frontend
+    ports:
+      - "3005:3000"

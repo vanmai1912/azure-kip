@@ -1,0 +1,45 @@
+# Local development
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: kip
+      POSTGRES_PASSWORD: kip
+      POSTGRES_DB: kip
+    ports:
+      - "5432:5432"
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U kip"]
+      interval: 5s
+      retries: 10
+
+  api:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile.dev
+    environment:
+      DATABASE_URL: postgresql+psycopg://kip:kip@db:5432/kip
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./backend:/code
+    depends_on:
+      db:
+        condition: service_healthy
+
+  web:
+    image: node:24-slim
+    working_dir: /code
+    command: sh -c "yarn install --frozen-lockfile && yarn dev -p 3005"
+    ports:
+      - "3005:3005"
+    volumes:
+      - ./frontend:/code
+      # Linux packages stay separate from the macOS ones
+      - web-modules:/code/node_modules
+
+volumes:
+  db-data:
+  web-modules:
