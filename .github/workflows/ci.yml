@@ -1,0 +1,92 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# A newer push to the same branch makes the running check pointless
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: backend
+    services:
+      db:
+        image: postgres:17
+        env:
+          POSTGRES_USER: kip
+          POSTGRES_PASSWORD: kip
+          POSTGRES_DB: kip
+        ports:
+          - "5432:5432"
+        options: >-
+          --health-cmd "pg_isready -U kip"
+          --health-interval 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql+psycopg://kip:kip@localhost:5432/kip
+      # Only for this throwaway database; production uses its own secret
+      JWT_SECRET: ci-only-secret-do-not-use-in-production
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          working-directory: backend
+          python-version: "3.13"
+      - run: uv sync --locked
+      - run: uv run ruff check .
+      - run: uv run ruff format --check .
+      - run: uv run alembic upgrade head
+      - name: Models and migrations match
+        run: uv run alembic check
+      - run: uv run pytest
+
+  frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: frontend
+    env:
+      NEXT_TELEMETRY_DISABLED: 1
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: yarn
+          cache-dependency-path: frontend/yarn.lock
+      - run: yarn install --frozen-lockfile
+      - run: yarn lint
+      - name: Check types
+        run: yarn next typegen && yarn tsc --noEmit
+
+  images:
+    needs: [backend, frontend]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      COMPOSE_FILE: docker-compose.prod.yml
+      # /healthz never opens the database, so this address only has to be valid
+      DATABASE_URL: postgresql+psycopg://kip:kip@localhost:5432/kip
+      JWT_SECRET: ci-only-secret-do-not-use-in-production
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker compose build
+      - name: Both images start and answer
+        run: |
+          docker compose up -d
+          curl -fsS --retry 20 --retry-delay 1 --retry-all-errors http://localhost:8000/healthz
+          curl -fsS --retry 20 --retry-delay 1 --retry-all-errors -o /dev/null http://localhost:3005/
+      - if: failure()
+        run: docker compose logs
