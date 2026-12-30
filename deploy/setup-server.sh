@@ -28,6 +28,8 @@ ALTER ROLE kip PASSWORD '$APP_PASSWORD';
 -- Needed to hand the database over
 GRANT kip TO pgadmin;
 ALTER DATABASE kip OWNER TO kip;
+-- On Azure the database owner does not own this schema, so it cannot create tables yet
+GRANT ALL ON SCHEMA public TO kip;
 -- Accounts of other projects on the same server stay out
 REVOKE CONNECT ON DATABASE kip FROM PUBLIC;
 SQL
