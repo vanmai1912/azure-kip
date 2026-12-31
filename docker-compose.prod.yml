@@ -44,7 +44,10 @@ services:
   caddy:
     <<: *service
     image: caddy:2-alpine
-    command: caddy reverse-proxy --from ${DOMAIN:-localhost} --to web:3000
+    # The extra header tells which server answered
+    command: >-
+      caddy reverse-proxy --from ${DOMAIN:-localhost} --to web:3000
+      --header-down "X-Served-By: ${SERVER:-local}"
     ports:
       - "80:80"
       - "443:443"
@@ -52,6 +55,20 @@ services:
       - caddy-data:/data
     depends_on:
       - web
+
+  # Answers the load balancer's health check, through web and api.
+  # Stopping only this one takes the server out of rotation while it keeps working.
+  gate:
+    <<: *service
+    image: caddy:2-alpine
+    command: caddy reverse-proxy --from :8081 --to web:3000
+    ports:
+      - "8081:8081"
+    depends_on:
+      api:
+        condition: service_healthy
+      web:
+        condition: service_healthy
 
 volumes:
   caddy-data:

@@ -6,6 +6,13 @@ on:
 
 jobs:
   deploy:
+    # One server at a time: if one fails, the next ones keep the version they have.
+    # SERVERS is a JSON list of "resource group/server", set in the repository settings.
+    strategy:
+      max-parallel: 1
+      fail-fast: true
+      matrix:
+        server: ${{ fromJSON(vars.SERVERS || '["kip-rg/kip-vm"]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -14,9 +21,11 @@ jobs:
       id-token: write
     env:
       DOMAIN: ${{ vars.DOMAIN }}
+      SERVER: ${{ matrix.server }}
     steps:
       - uses: actions/checkout@v7
-      - uses: azure/login@v3
+      - name: Sign in to Azure
+        uses: azure/login@v3
         with:
           client-id: ${{ secrets.AZURE_CLIENT_ID }}
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
@@ -27,7 +36,7 @@ jobs:
             echo "REPO=$GITHUB_REPOSITORY REGISTRY=ghcr.io/$GITHUB_REPOSITORY_OWNER TAG=$GITHUB_SHA"
             cat deploy/deploy.sh
           } > run.sh
-          az vm run-command invoke --resource-group kip-rg --name kip-vm \
+          az vm run-command invoke --resource-group "${SERVER%/*}" --name "${SERVER#*/}" \
             --command-id RunShellScript --scripts @run.sh \
             --query 'value[0].message' --output tsv | tee result.txt
           # Azure reports success even when the script itself failed

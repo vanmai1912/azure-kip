@@ -12,8 +12,9 @@ for module in (auth, me, attendance, my_attendance):
 
 
 @app.get("/healthz")
+@app.get("/api/healthz")
 def healthz() -> dict[str, str]:
-  """The process is alive."""
+  """The process is alive. The second path can be reached through the web app."""
   return {"status": "ok"}
 
 
