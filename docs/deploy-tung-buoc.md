@@ -252,7 +252,7 @@ Mật khẩu database và khoá đăng nhập:
 ssh -p 2201 -i $KEY $HOST "sudo cat /opt/kip/.env" | ssh -p 2203 -i $KEY $HOST "sudo sh -c 'mkdir -p /opt/kip; umask 077; cat > /opt/kip/.env'"
 ```
 
-Chứng chỉ HTTPS:
+Chứng chỉ HTTPS và tài khoản Let's Encrypt:
 
 ```bash
 ssh -p 2201 -i $KEY $HOST "sudo tar -C /var/lib/docker/volumes/kip-prod_caddy-data/_data -cf - ." | ssh -p 2203 -i $KEY $HOST "sudo sh -c 'docker volume create kip-prod_caddy-data < /dev/null > /dev/null; tar -C /var/lib/docker/volumes/kip-prod_caddy-data/_data -xf -'"
@@ -264,7 +264,10 @@ So hai máy, dãy mã của `.env` phải giống nhau và cùng có file `.crt`
 for p in 2201 2203; do echo "== $p"; ssh -p $p -i $KEY $HOST "sudo sha256sum /opt/kip/.env; sudo find /var/lib/docker/volumes/kip-prod_caddy-data/_data -name '*.crt'"; done
 ```
 
-Phải chép vì các máy cần chung `JWT_SECRET`: khoá khác nhau thì đăng nhập ở máy này, sang máy kia lại bị coi là chưa đăng nhập.
+Phải chép cả hai:
+
+- `.env` có `JWT_SECRET`. Khoá khác nhau thì đăng nhập ở máy này, sang máy kia lại bị coi là chưa đăng nhập.
+- Volume của Caddy có tài khoản Let's Encrypt dùng chung để [gia hạn chứng chỉ](#gia-hạn-chứng-chỉ-https).
 
 ### 5. Cho GitHub deploy vào máy mới
 
@@ -298,24 +301,33 @@ Làm đúng thứ tự, để không có lần deploy nào gọi vào máy đã 
 2. Xoá NAT rule SSH của máy, rồi gỡ máy khỏi `lb-pool`.
 3. Xoá **riêng máy ảo đó**. Đừng xoá cả `kip-rg`, vì các máy khác và Load Balancer cũng nằm trong đó.
 
+Xoá máy nào cũng được, kể cả `kip-vm`: mỗi máy còn lại đều có đủ `.env` và chứng chỉ. Phải còn ít nhất một máy đang chạy để chép sang máy mới.
+
 ---
 
 ## Gia hạn chứng chỉ HTTPS
 
-Chứng chỉ có hạn 90 ngày, Caddy tự xin gia hạn khi còn khoảng 30 ngày. **Khi có từ 2 máy trở lên, việc này dễ thất bại**: máy A xin, nhưng Load Balancer có thể đưa cuộc gọi xác minh của Let's Encrypt sang máy B.
+**Không phải làm gì.** Chứng chỉ có hạn 90 ngày, Caddy trên mỗi máy tự gia hạn khi còn khoảng 30 ngày.
 
-Chứng chỉ hiện tại hết hạn **30/03/2027**, nên xem lại trước cuối tháng 2/2027. Xem ngày hết hạn:
+Khi gia hạn, Let's Encrypt gọi lại tên miền để xác minh, và Load Balancer có thể đưa cuộc gọi đó sang máy khác. Vì vậy mọi máy dùng **chung một tài khoản Let's Encrypt** và trả lời thay cho nhau được (`distributed false` trong [docker-compose.prod.yml](../docker-compose.prod.yml)). Không có máy nào là máy chính, nên thêm hay xoá máy nào cũng vẫn gia hạn được.
+
+**Điều kiện:** máy mới phải được [chép volume `kip-prod_caddy-data`](#4-chép-cấu-hình-từ-máy-đang-chạy) từ máy đang chạy, vì tài khoản nằm trong đó. Quên chép thì máy mới dùng tài khoản khác và làm hỏng việc gia hạn của cả các máy kia.
+
+Kiểm tra các máy có chung tài khoản, chạy trên Mac:
+
+```bash
+for i in {1..20}; do curl -s http://<tên miền>/.well-known/acme-challenge/test; echo; done | sort | uniq -c
+```
+
+Phải ra **đúng một dòng**, dạng `20 test.<dãy ký tự>`. Có 2 dòng khác nhau nghĩa là có máy chưa chép.
+
+Xem ngày hết hạn:
 
 ```bash
 echo | openssl s_client -connect <tên miền>:443 -servername <tên miền> 2>/dev/null | openssl x509 -noout -dates
 ```
 
-Cách làm tay (**chưa chạy thử**), khi chứng chỉ còn dưới 30 ngày:
-
-1. Trên mọi máy **trừ `kip-vm`**: `cd /opt/kip && sudo docker compose stop gate`, để Load Balancer chỉ gửi vào `kip-vm`.
-2. Trên `kip-vm`: `cd /opt/kip && sudo docker compose restart caddy`, rồi xem `sudo docker compose logs -f caddy` tới khi xin xong.
-3. Chép lại chứng chỉ sang các máy kia (lệnh ở mục [Chép cấu hình](#4-chép-cấu-hình-từ-máy-đang-chạy)).
-4. Trên các máy kia: `sudo docker compose restart caddy`, rồi `sudo docker compose start gate`.
+Chứng chỉ đầu tiên hết hạn 30/03/2027. Đầu tháng 3/2027 nên xem lại một lần: ngày hết hạn phải lùi sang khoảng tháng 5 hoặc 6. Nếu chưa, xem lỗi bằng `cd /opt/kip && sudo docker compose logs caddy`.
 
 ## Chi phí
 

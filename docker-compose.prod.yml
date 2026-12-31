@@ -44,10 +44,30 @@ services:
   caddy:
     <<: *service
     image: caddy:2-alpine
-    # The extra header tells which server answered
+    # As a variable, so that Compose notices a change and restarts Caddy
+    environment:
+      CADDYFILE: |
+        {
+          cert_issuer acme {
+            dir https://acme-v02.api.letsencrypt.org/directory
+            # Retry with the same account; the default is a test site with another one
+            test_dir https://acme-v02.api.letsencrypt.org/directory
+            # The load balancer may send Let's Encrypt's check to any server. With this, each
+            # one can answer for the others, as long as they share the account in caddy-data.
+            distributed false
+            disable_tlsalpn_challenge
+          }
+        }
+
+        ${DOMAIN:-localhost} {
+          reverse_proxy web:3000 {
+            # Tells which server answered
+            header_down X-Served-By ${SERVER:-local}
+          }
+        }
     command: >-
-      caddy reverse-proxy --from ${DOMAIN:-localhost} --to web:3000
-      --header-down "X-Served-By: ${SERVER:-local}"
+      sh -c 'printf %s "$$CADDYFILE" > /etc/caddy/Caddyfile
+      && exec caddy run --config /etc/caddy/Caddyfile'
     ports:
       - "80:80"
       - "443:443"

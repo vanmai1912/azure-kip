@@ -92,7 +92,7 @@ Xem [deploy từng bước](docs/deploy-tung-buoc.md):
 - [Dựng từ đầu](docs/deploy-tung-buoc.md#bước-1-chuẩn-bị-code): database, máy ảo, Load Balancer, cho phép GitHub deploy.
 - [Thêm một máy ảo mới](docs/deploy-tung-buoc.md#thêm-một-máy-ảo-mới)
 - [Bỏ một máy ảo](docs/deploy-tung-buoc.md#bỏ-một-máy-ảo)
-- [Gia hạn chứng chỉ HTTPS](docs/deploy-tung-buoc.md#gia-hạn-chứng-chỉ-https): cần xem lại trước cuối tháng 2/2027.
+- [Gia hạn chứng chỉ HTTPS](docs/deploy-tung-buoc.md#gia-hạn-chứng-chỉ-https): tự động, có cách kiểm tra.
 
 ## Lệnh hay dùng trên máy ảo
 
