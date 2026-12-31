@@ -3,6 +3,8 @@
 import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from "react";
 
 import * as api from "@/lib/api";
+import { rememberHome } from "@/lib/session-hint";
+import { landingPath } from "@/lib/workplace";
 
 type AuthState =
   | { status: "loading" }
@@ -39,7 +41,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const reload = useCallback(async () => {
     const turn = ++latest.current;
     const next = await loadState();
-    if (turn === latest.current) setState(next);
+    if (turn !== latest.current) return;
+    if (next.status === "signed-in") rememberHome(landingPath(next.me));
+    if (next.status === "anonymous") rememberHome(null);
+    setState(next);
   }, []);
 
   const auth = useMemo<Auth>(
@@ -57,6 +62,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       logout: async () => {
         await api.logout();
         latest.current++;
+        rememberHome(null);
         setState({ status: "anonymous" });
       },
     }),

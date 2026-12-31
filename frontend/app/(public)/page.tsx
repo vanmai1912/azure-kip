@@ -1,10 +1,11 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 
-import { Brand, ButtonLink, PAGE_WIDTH } from "@/components/ui";
+import { HomeLink } from "@/components/home-link";
+import { Brand, ButtonLink, PUBLIC_WIDTH } from "@/components/ui";
 import { publicMetadata, SITE_URL } from "@/lib/site";
 
-import { TodayPreview, WeekPreview } from "./previews";
+import { LeavePreview, PlanPreview, ProductPreview, WeekPreview } from "./previews";
 
 export const metadata = publicMetadata({
   path: "/",
@@ -38,114 +39,158 @@ const QUESTIONS = [
   },
 ];
 
+const SECTIONS = [
+  { href: "#tinh-nang", label: "Tính năng" },
+  { href: "#cach-dung", label: "Cách dùng" },
+  { href: "#cau-hoi", label: "Câu hỏi" },
+];
+
 function SectionTitle({ children }: { children: ReactNode }) {
   return (
-    <h2 className="text-[28px] leading-[1.2] font-bold tracking-[-0.02em] text-balance sm:text-[36px]">{children}</h2>
+    <h2 className="text-[30px] leading-[1.15] font-bold tracking-[-0.028em] text-balance sm:text-[42px]">{children}</h2>
   );
 }
 
-function SectionText({ children }: { children: ReactNode }) {
-  return <p className="max-w-[60ch] text-[17px] text-pretty text-soft">{children}</p>;
+function Feature({ title, text, className, children }: { title: string; text: string; className: string; children: ReactNode }) {
+  return (
+    <section className={`grid grid-cols-1 content-between gap-8 rounded-[26px] bg-[#f3f5f4] p-6 sm:p-9 ${className}`}>
+      <div className="grid content-start gap-2">
+        <h3 className="text-[24px] leading-[1.2] font-bold tracking-[-0.025em] text-balance sm:text-[27px]">{title}</h3>
+        <p className="max-w-[46ch] text-[17px] text-pretty text-soft">{text}</p>
+      </div>
+      {children}
+    </section>
+  );
+}
+
+/** Both versions are in the static HTML; CSS shows the right one before the first paint. */
+function StartButton({ children }: { children: ReactNode }) {
+  const look = "rounded-[14px] px-7 py-4 text-[18px]";
+  return (
+    <>
+      <span className="signed-in:hidden">
+        <ButtonLink primary href="/register" className={look}>
+          {children}
+        </ButtonLink>
+      </span>
+      <span className="hidden signed-in:contents">
+        <HomeLink className={look}>Vào trải nghiệm ngay</HomeLink>
+      </span>
+    </>
+  );
 }
 
 export default function HomePage() {
   return (
-    <>
+    <div className="overflow-x-clip bg-white bg-[linear-gradient(#d9f1df,#fff_760px)] bg-no-repeat">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(SITE_DATA) }} />
 
-      <header className={`${PAGE_WIDTH} flex items-center justify-between gap-4 py-4`}>
+      <header className={`${PUBLIC_WIDTH} flex items-center justify-between gap-4 py-5 lg:grid lg:grid-cols-[1fr_auto_1fr]`}>
         <Brand />
-        <nav aria-label="Tài khoản" className="flex items-center gap-4 sm:gap-6">
-          <Link href="/login" className="hover:underline underline-offset-3">
+        <nav aria-label="Trong trang này" className="hidden gap-9 font-medium text-[#3f4742] lg:flex">
+          {SECTIONS.map(({ href, label }) => (
+            <a key={href} href={href} className="hover:text-ink">
+              {label}
+            </a>
+          ))}
+        </nav>
+        <nav aria-label="Tài khoản" className="flex items-center gap-4 justify-self-end sm:gap-6">
+          <Link href="/login" className="font-medium hover:underline underline-offset-3 signed-in:hidden">
             Đăng nhập
           </Link>
-          <ButtonLink href="/register">Đăng ký<span className="hidden sm:inline"> công ty</span></ButtonLink>
+          <span className="signed-in:hidden">
+            <ButtonLink primary href="/register">
+              Đăng ký
+            </ButtonLink>
+          </span>
+          <span className="hidden signed-in:contents">
+            <HomeLink>Vào trải nghiệm ngay</HomeLink>
+          </span>
         </nav>
       </header>
 
-      <main className={`${PAGE_WIDTH} grid gap-24 pt-14 pb-24 sm:gap-36 sm:pt-20 sm:pb-36`}>
-        <section className="grid gap-14 sm:gap-20">
-          <div className="grid justify-items-center gap-6 text-center">
-            <h1 className="text-[38px] leading-[1.08] font-bold tracking-[-0.03em] text-balance sm:text-[68px] xl:text-[88px]">
-              {/* Joined with hard spaces so a line never breaks inside "hôm nay" */}
-              Biết ngay hôm&nbsp;nay <br className="hidden sm:inline" />
-              ai&nbsp;đang&nbsp;làm
+      <main className={`${PUBLIC_WIDTH} grid grid-cols-1 gap-24 pt-12 pb-20 sm:gap-32 sm:pt-16`}>
+        <section className="grid grid-cols-1 gap-14 sm:gap-16">
+          <div className="grid justify-items-center gap-5 text-center">
+            <h1 className="text-[clamp(42px,6.4vw,88px)] leading-[1.05] font-bold tracking-[-0.045em] text-balance">
+              {/* Joined with hard spaces so a line never breaks inside "đang làm" */}
+              Cả&nbsp;quán ai&nbsp;đang&nbsp;làm, <br className="hidden sm:inline" />
+              nhìn&nbsp;là&nbsp;biết
             </h1>
-            <p className="max-w-[56ch] text-[17px] text-pretty text-soft sm:text-[19px]">
-              Kíp là phần mềm chấm công trên web cho quán và cửa hàng. Nhân viên bấm vào ca, tan ca trên điện thoại. Bạn
-              xem giờ làm của từng người trên một trang.
+            <p className="max-w-[34em] text-[18px] text-pretty text-[#4d554f] sm:text-[20px]">
+              Kíp là phần mềm chấm công trên web cho quán và cửa hàng. Nhân viên bấm vào ca trên điện thoại. Bạn thấy
+              ngay ai có mặt, ai đến muộn, ai chưa tới.
             </p>
-            <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-3 text-[17px]">
-              <ButtonLink primary href="/register">
-                Đăng ký công ty
-              </ButtonLink>
-              <Link href="/login" className="text-green underline-offset-3 hover:underline">
-                Tôi đã có tài khoản
-              </Link>
+            <div className="mt-2 grid justify-items-center gap-3">
+              <StartButton>Đăng ký miễn phí</StartButton>
+              <p className="text-[14px] text-soft">Không cần cài ứng dụng</p>
             </div>
-            <p className="text-[13px] text-soft">Miễn phí. Không cần cài ứng dụng.</p>
           </div>
-          <TodayPreview />
+          <ProductPreview />
         </section>
 
-        <section className="grid gap-10 xl:grid-cols-[1fr_2fr] xl:items-center xl:gap-16">
-          <div className="grid gap-4">
-            <SectionTitle>Bảng công tự tính</SectionTitle>
-            <SectionText>
-              Kíp so giờ vào, giờ ra với lịch làm của từng người. Ai đi muộn, về sớm, thiếu hay dư giờ đều hiện sẵn theo
-              ngày, tuần, tháng.
-            </SectionText>
+        <section id="tinh-nang" className="grid scroll-mt-8 grid-cols-1 gap-8 sm:gap-10">
+          <SectionTitle>Hết sổ chấm công, hết cộng giờ bằng tay</SectionTitle>
+          <div className="grid grid-cols-1 gap-[18px] lg:grid-cols-6">
+            <Feature
+              title="Bảng công tự tính"
+              text="Kíp so giờ vào, giờ ra với lịch làm. Đi muộn, về sớm, thiếu hay dư giờ đều được cộng sẵn theo ngày, tuần, tháng."
+              className="lg:col-span-4"
+            >
+              <WeekPreview />
+            </Feature>
+            <Feature
+              title="Xin nghỉ trong một phút"
+              text="Nhân viên gửi đơn trên Kíp. Bạn duyệt xong, bảng công tự cập nhật."
+              className="lg:col-span-2"
+            >
+              <LeavePreview />
+            </Feature>
+            <Feature
+              title="Lịch cố định hay chia ca đều được"
+              text="Người làm toàn thời gian theo lịch cố định. Người làm bán thời gian theo ca và theo thứ trong tuần."
+              className="lg:col-span-6 lg:grid-cols-[2fr_3fr] lg:items-center lg:gap-14"
+            >
+              <PlanPreview />
+            </Feature>
           </div>
-          <WeekPreview />
         </section>
 
-        <div className="grid gap-16 md:grid-cols-2 md:gap-16">
-          <section className="grid content-start gap-4">
-            <SectionTitle>Lịch cố định hay chia ca đều được</SectionTitle>
-            <SectionText>
-              Người làm toàn thời gian theo lịch cố định. Người làm bán thời gian theo ca và theo thứ trong tuần.
-            </SectionText>
-          </section>
-          <section className="grid content-start gap-4">
-            <SectionTitle>Xin nghỉ không cần nhắn tin</SectionTitle>
-            <SectionText>Nhân viên gửi đơn nghỉ phép trên Kíp. Bạn duyệt xong, bảng công tự cập nhật.</SectionText>
-          </section>
-        </div>
-
-        <section className="grid gap-10">
+        <section id="cach-dung" className="grid scroll-mt-8 gap-8 sm:gap-10">
           <SectionTitle>Bắt đầu trong ba bước</SectionTitle>
-          <ol className="grid gap-8 sm:grid-cols-3 sm:gap-12">
+          <ol className="grid gap-8 sm:grid-cols-3 sm:gap-10">
             {STEPS.map((step, index) => (
               <li key={step.title} className="grid content-start gap-1.5">
-                <span aria-hidden className="text-[28px] font-bold tracking-[-0.02em] text-soft">
+                <span
+                  aria-hidden
+                  className="mb-2 grid size-11 place-items-center rounded-full bg-[#e0f5e5] text-[18px] font-bold text-green"
+                >
                   {index + 1}
                 </span>
-                <h3 className="text-[19px] font-semibold">{step.title}</h3>
+                <h3 className="text-[20px] font-bold tracking-[-0.015em]">{step.title}</h3>
                 <p className="text-[17px] text-pretty text-soft">{step.text}</p>
               </li>
             ))}
           </ol>
         </section>
 
-        <section className="grid gap-10">
+        <section id="cau-hoi" className="grid scroll-mt-8 gap-8 sm:gap-10">
           <SectionTitle>Câu hỏi thường gặp</SectionTitle>
-          <div className="grid gap-x-12 gap-y-8 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="grid gap-x-14 gap-y-9 sm:grid-cols-2">
             {QUESTIONS.map(({ question, answer }) => (
               <div key={question} className="grid content-start gap-1.5">
-                <h3 className="text-[19px] font-semibold text-balance">{question}</h3>
-                <p className="text-[17px] text-pretty text-soft">{answer}</p>
+                <h3 className="text-[20px] font-bold tracking-[-0.015em] text-balance">{question}</h3>
+                <p className="max-w-[52ch] text-[17px] text-pretty text-soft">{answer}</p>
               </div>
             ))}
           </div>
         </section>
 
-        <section className="grid justify-items-center gap-7 text-center">
+        <section className="grid justify-items-center gap-8 rounded-[32px] bg-[linear-gradient(#d9f1df,#eef9f0)] px-6 py-16 text-center sm:py-24">
           <SectionTitle>Chấm công ca tiếp theo bằng Kíp</SectionTitle>
-          <ButtonLink primary href="/register" className="text-[17px]">
-            Đăng ký công ty
-          </ButtonLink>
+          <StartButton>Đăng ký miễn phí</StartButton>
         </section>
       </main>
-    </>
+    </div>
   );
 }

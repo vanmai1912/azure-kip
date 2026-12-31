@@ -3,8 +3,8 @@
 import { useCallback, useState } from "react";
 
 import { useAuth } from "@/components/auth-provider";
-import { useWorkplace, WorkplaceName, WorkplaceNotFound } from "@/components/current-workplace";
-import { Button } from "@/components/ui";
+import { useWorkplace, WorkplaceNotFound } from "@/components/current-workplace";
+import { Button, ErrorNotice, PageSkeleton, PageTitle } from "@/components/ui";
 import { rangeOf, TimeAxis, TimeBar } from "@/components/work-timeline";
 import { useLiveData, useServerMinute } from "@/hooks/use-live-data";
 import { checkIn, checkOut, getMyToday, type MyToday as Today, type WorkDay, type Workplace } from "@/lib/api";
@@ -60,18 +60,7 @@ function MyDay({ workplace }: { workplace: Workplace }) {
   const [failure, setFailure] = useState("");
   const [isSending, setIsSending] = useState(false);
 
-  if (!data) {
-    return (
-      error && (
-        <div role="alert" className="flex flex-wrap items-center gap-4">
-          <p className="text-red">{errorMessage(error)}</p>
-          <Button type="button" onClick={refresh}>
-            Thử lại
-          </Button>
-        </div>
-      )
-    );
-  }
+  if (!data) return error ? <ErrorNotice error={error} onRetry={refresh} /> : <PageSkeleton />;
 
   const { day, timezone } = data;
   const isIn = Boolean(day.check_in_at);
@@ -99,79 +88,89 @@ function MyDay({ workplace }: { workplace: Workplace }) {
 
   return (
     <>
-      <div className="flex flex-wrap justify-between gap-x-6">
-        <WorkplaceName workplace={workplace} />
-        <p className="text-soft">{formatDate(data.work_date)}</p>
-      </div>
+      <header>
+        <PageTitle>{greeting(day, now, givenName, timezone)}</PageTitle>
+        <p className="mt-1 text-soft">{formatDate(data.work_date)}</p>
+      </header>
 
-      <section className="grid justify-items-center gap-5 pt-4 text-center lg:pt-8">
-        <h1 className="text-[21px] text-balance text-soft">{greeting(day, now, givenName, timezone)}</h1>
-        <p className="text-[clamp(88px,13vw,148px)] leading-none font-semibold tracking-[-0.03em]">
-          {formatTime(now, timezone)}
-        </p>
-        {day.check_out_at ? (
-          <p className="text-[17px]">
-            Vào {formatTime(day.check_in_at!, timezone)}, ra {formatTime(day.check_out_at, timezone)}
-            {day.early_minutes > 0 && <span className="text-red">, về sớm {formatMinutes(day.early_minutes)}</span>}
+      <div className="grid grid-cols-1 gap-[18px] lg:min-h-[min(72dvh,820px)] lg:grid-cols-[1.4fr_1fr]">
+        <section className="@container card grid content-center gap-7 px-5 py-8 sm:px-10 sm:py-12">
+          <p className="text-center text-[clamp(76px,11vw,132px)] leading-none font-bold tracking-[-0.045em]">
+            {formatTime(now, timezone)}
           </p>
-        ) : question ? (
-          <div role="alertdialog" aria-label={actionLabel} className="grid justify-items-center gap-4">
-            <p className="max-w-[34em] text-[17px] text-balance">{question}</p>
-            <div className="flex flex-wrap justify-center gap-3">
-              <Button type="button" onClick={() => setQuestion(null)} autoFocus>
-                {isIn ? "Làm tiếp" : "Để sau"}
-              </Button>
-              <Button type="button" primary onClick={send}>
+          <ShiftBar today={data} now={now} />
+          <div className="mx-auto grid w-full max-w-[460px] gap-4 text-center">
+            {day.check_out_at ? (
+              <p className="text-[17px]">
+                Vào {formatTime(day.check_in_at!, timezone)}, ra {formatTime(day.check_out_at, timezone)}
+                {day.early_minutes > 0 && <span className="text-red">, về sớm {formatMinutes(day.early_minutes)}</span>}
+              </p>
+            ) : question ? (
+              <div role="alertdialog" aria-label={actionLabel} className="grid gap-4">
+                <p className="text-[17px] text-balance">{question}</p>
+                <div className="grid grid-cols-2 gap-3">
+                  <Button type="button" onClick={() => setQuestion(null)} autoFocus>
+                    {isIn ? "Làm tiếp" : "Để sau"}
+                  </Button>
+                  <Button type="button" primary onClick={send}>
+                    {actionLabel}
+                  </Button>
+                </div>
+              </div>
+            ) : (
+              <button
+                type="button"
+                disabled={isSending}
+                onClick={press}
+                className={`cursor-pointer rounded-[20px] py-5 text-[22px] font-bold text-white disabled:cursor-default disabled:opacity-50 ${isIn ? "bg-ink hover:bg-[#3a3a3c]" : "bg-green shadow-[0_12px_26px_-10px_#1f7a35] hover:bg-[#186329]"}`}
+              >
                 {actionLabel}
-              </Button>
-            </div>
+              </button>
+            )}
+            <p role="alert" className="text-red empty:hidden">
+              {failure || (error && errorMessage(error))}
+            </p>
           </div>
-        ) : (
-          <button
-            type="button"
-            disabled={isSending}
-            onClick={press}
-            className={`cursor-pointer rounded-full px-12 py-4 text-[19px] font-medium text-white disabled:cursor-default disabled:opacity-50 ${isIn ? "bg-ink hover:bg-[#3a3a3c]" : "bg-green hover:bg-[#186329]"}`}
-          >
-            {actionLabel}
-          </button>
-        )}
-        <p role="alert" className="text-red empty:hidden">
-          {failure || (error && errorMessage(error))}
-        </p>
-      </section>
+        </section>
 
-      <Timeline today={data} now={now} />
-
-      <dl className="grid gap-8 pt-4 text-center sm:grid-cols-3">
-        <Total label="Hôm nay" worked={day.worked_minutes} required={day.required_minutes} />
-        <Total label="Tuần này" worked={data.week.worked_minutes} required={data.week.required_minutes} />
-        <Total label="Tháng này" worked={data.month.worked_minutes} required={data.month.required_minutes} />
-      </dl>
+        <dl className="grid gap-[18px] sm:grid-cols-3 lg:grid-cols-1">
+          <Total label="Hôm nay" worked={day.worked_minutes} required={day.required_minutes} />
+          <Total label="Tuần này" worked={data.week.worked_minutes} required={data.week.required_minutes} />
+          <Total label="Tháng này" worked={data.month.worked_minutes} required={data.month.required_minutes} />
+        </dl>
+      </div>
     </>
   );
 }
 
-function Timeline({ today, now }: { today: Today; now: number }) {
+function ShiftBar({ today, now }: { today: Today; now: number }) {
   const { day, timezone } = today;
   if (!day.planned_start_at && !day.check_in_at) return null;
   const range = rangeOf(today.day_start_at, [day]);
   return (
-    <div className="grid gap-2 py-4 lg:px-[8%]">
+    <div className="grid gap-2.5">
       <TimeAxis range={range} now={now} nowLabel={formatTime(now, timezone)} />
-      <div className="h-8">
-        <TimeBar day={day} range={range} now={now} showNow thick />
-      </div>
+      <TimeBar day={day} range={range} now={now} showNow />
     </div>
   );
 }
 
 function Total({ label, worked, required }: { label: string; worked: number; required: number }) {
   return (
-    <div className="grid">
-      <dt className="text-[13px] text-soft">{label}</dt>
-      <dd className="text-[28px] font-semibold tracking-[-0.02em]">{formatMinutes(worked)}</dd>
-      <dd className="text-[13px] text-soft">{required ? `trên ${formatMinutes(required)}` : "không có ca"}</dd>
+    <div className="card grid content-center gap-1 p-6">
+      <dt className="font-medium text-soft">{label}</dt>
+      <dd className="text-[28px] leading-[1.2] font-bold tracking-[-0.025em]">{formatMinutes(worked)}</dd>
+      <dd className="grid gap-2 text-[13px] text-soft">
+        {required ? `trên ${formatMinutes(required)}` : "không có ca"}
+        {required > 0 && (
+          <span aria-hidden className="block h-2 overflow-hidden rounded-full bg-plan">
+            <i
+              className="block h-full rounded-full bar-working"
+              style={{ width: `${Math.min(100, (worked / required) * 100)}%` }}
+            />
+          </span>
+        )}
+      </dd>
     </div>
   );
 }

@@ -33,4 +33,9 @@ def read_me(user: CurrentUser, session: SessionDep) -> MeOut:
     union_all(owned, employed).order_by("company_name", "company_id", "role", "branch_id")
   ).mappings()
   workplaces = [WorkplaceOut.model_validate(dict(row)) for row in rows]
-  return MeOut(email=user.email, display_name=user.display_name, workplaces=workplaces)
+  return MeOut(
+    email=user.email,
+    display_name=user.display_name,
+    must_change_password=user.must_change_password,
+    workplaces=workplaces,
+  )

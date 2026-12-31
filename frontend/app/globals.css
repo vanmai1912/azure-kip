@@ -1,20 +1,49 @@
 @import "tailwindcss";
 
+/* Set before the first paint, see lib/session-hint.ts */
+@custom-variant signed-in (html[data-signed-in] &);
+
 @theme {
-  --color-fill: #f5f5f7;
-  --color-fill-2: #e8e8ed;
+  --color-canvas: #f2f3f5;
+  --color-fill: #f2f3f5;
+  --color-fill-2: #e5e6ea;
+  --color-line: #ececf0;
+  --color-plan: #eceef1;
   --color-ink: #1d1d1f;
-  --color-soft: #6e6e73;
+  --color-soft: #63636a;
   --color-green: #1f7a35;
-  --color-red: #d70015;
+  --color-red: #c9281d;
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 5%), 0 6px 24px rgb(0 0 0 / 4%);
+  --shadow-control: 0 1px 3px rgb(0 0 0 / 13%);
+  --shadow-pop: 0 18px 50px rgb(0 0 0 / 22%);
   --font-sans: -apple-system, BlinkMacSystemFont, var(--font-be-vietnam), "Segoe UI", sans-serif;
 }
 
-body {
+@utility card {
+  border-radius: 18px;
   background: #ffffff;
+  box-shadow: var(--shadow-card);
+}
+
+@utility bar-working {
+  background: linear-gradient(#45d06a, #2fb856);
+}
+
+/* Time that should have been worked but was not */
+@utility bar-missed {
+  background: repeating-linear-gradient(-45deg, #ffd3cf 0 5px, #ffe7e5 5px 10px);
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  background: var(--color-canvas);
   color: var(--color-ink);
   font-size: 15px;
   line-height: 1.47;
+  font-variant-numeric: tabular-nums;
 }
 
 :focus-visible {
@@ -26,6 +55,58 @@ body {
 select {
   appearance: none;
   background: #ffffff
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%236e6e73' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m1 1.5 5 5 5-5'/%3E%3C/svg%3E")
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%2363636a' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m1 1.5 5 5 5-5'/%3E%3C/svg%3E")
     no-repeat right 14px center;
+}
+
+summary::-webkit-details-marker {
+  display: none;
+}
+
+/* The dot next to "people at work now" */
+.live-dot {
+  animation: live-dot 2s infinite;
+}
+
+@keyframes live-dot {
+  from {
+    box-shadow: 0 0 0 0 rgb(52 199 89 / 55%);
+  }
+  70%,
+  to {
+    box-shadow: 0 0 0 9px rgb(52 199 89 / 0%);
+  }
+}
+
+/* Loading placeholders: nothing at first, then a slow pulse */
+.skeleton {
+  animation:
+    skeleton-in 0.3s 0.2s both,
+    skeleton-pulse 1.8s 0.5s ease-in-out infinite;
+}
+
+@keyframes skeleton-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes skeleton-pulse {
+  50% {
+    opacity: 0.5;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  .live-dot {
+    animation: none;
+  }
+
+  .skeleton {
+    animation: skeleton-in 0.3s 0.2s both;
+  }
 }

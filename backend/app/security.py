@@ -33,6 +33,15 @@ def new_refresh_token() -> str:
   return secrets.token_urlsafe(32)
 
 
+# Read aloud or copied by hand, so without the characters people mix up: 0 o 1 l i
+TEMPORARY_PASSWORD_LETTERS = "abcdefghjkmnpqrstuvwxyz23456789"
+
+
+def new_temporary_password() -> str:
+  groups = ("".join(secrets.choice(TEMPORARY_PASSWORD_LETTERS) for _ in range(4)) for _ in range(3))
+  return "-".join(groups)
+
+
 def hash_refresh_token(token: str) -> str:
   # The token is already random, so a fast hash is enough
   return hashlib.sha256(token.encode()).hexdigest()

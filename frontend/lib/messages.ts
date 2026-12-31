@@ -10,6 +10,9 @@ const MESSAGES: Record<string, string> = {
   already_checked_in: "Bạn đã vào ca trước đó rồi.",
   already_checked_out: "Bạn đã tan ca trước đó rồi.",
   not_checked_in: "Bạn chưa vào ca nên chưa thể tan ca.",
+  already_employed: "Người này đang làm ở công ty của bạn rồi.",
+  name_taken: "Tên này đã có rồi.",
+  password_already_set: "Tài khoản này đã có mật khẩu riêng.",
   email_taken: "Email này đã có tài khoản. Hãy đăng nhập hoặc dùng email khác.",
 };
 

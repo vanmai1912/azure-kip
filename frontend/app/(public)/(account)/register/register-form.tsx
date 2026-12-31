@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useState, type FormEvent } from "react";
 
 import { useAuth } from "@/components/auth-provider";
-import { Button, PageTitle, SelectField, TextField } from "@/components/ui";
+import { Button, PageTitle, SelectField, TEXT_LINK, TextField } from "@/components/ui";
 import { ApiError } from "@/lib/api";
 import { errorMessage } from "@/lib/messages";
 
@@ -161,11 +161,11 @@ export function RegisterForm() {
         <p role="alert" className="text-red empty:hidden @sm:col-span-2">
           {message}
         </p>
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2.5 @sm:col-span-2">
-          <Button primary disabled={isSending}>
+        <div className="mt-2 grid justify-items-center gap-5 @sm:col-span-2">
+          <Button primary disabled={isSending} className="w-full py-3.5 text-[17px]">
             {isSending ? "Đang tạo…" : "Tạo công ty"}
           </Button>
-          <Link href="/login" className="text-green underline-offset-3 hover:underline">
+          <Link href="/login" className={`font-medium ${TEXT_LINK}`}>
             Tôi đã có tài khoản
           </Link>
         </div>

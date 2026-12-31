@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Be_Vietnam_Pro } from "next/font/google";
 
 import { AuthProvider } from "@/components/auth-provider";
+import { SESSION_HINT_SCRIPT } from "@/lib/session-hint";
 import { SITE_URL } from "@/lib/site";
 
 import "./globals.css";
@@ -22,8 +23,10 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="vi" className={`${beVietnam.variable} antialiased`}>
+    // The script below adds an attribute before React starts
+    <html lang="vi" className={`${beVietnam.variable} antialiased`} suppressHydrationWarning>
       <body>
+        <script dangerouslySetInnerHTML={{ __html: SESSION_HINT_SCRIPT }} />
         <AuthProvider>{children}</AuthProvider>
       </body>
     </html>

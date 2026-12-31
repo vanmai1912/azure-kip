@@ -3,11 +3,11 @@ from sqlalchemy import text
 
 from app.database import SessionDep
 from app.errors import register_error_handlers
-from app.routers import attendance, auth, me, my_attendance
+from app.routers import attendance, auth, company_setup, employees, me, my_attendance
 
 app = FastAPI(title="Kip API")
 register_error_handlers(app)
-for module in (auth, me, attendance, my_attendance):
+for module in (auth, me, attendance, company_setup, employees, my_attendance):
   app.include_router(module.router, prefix="/api/v1")
 
 

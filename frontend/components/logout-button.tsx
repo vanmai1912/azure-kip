@@ -3,11 +3,10 @@
 import { useState } from "react";
 
 import { useAuth } from "@/components/auth-provider";
-import { Button } from "@/components/ui";
 import { ApiError } from "@/lib/api";
 import { errorMessage } from "@/lib/messages";
 
-export function LogoutButton() {
+export function LogoutButton({ className = "" }: { className?: string }) {
   const { logout } = useAuth();
   const [message, setMessage] = useState("");
 
@@ -22,13 +21,13 @@ export function LogoutButton() {
   }
 
   return (
-    <div className="flex flex-wrap-reverse items-center justify-end gap-x-4 gap-y-2">
-      <p role="alert" className="text-red empty:hidden">
+    <>
+      <button type="button" onClick={click} className={`cursor-pointer text-left font-medium ${className}`}>
+        Đăng xuất
+      </button>
+      <p role="alert" className="px-3 pb-2 text-[13px] text-red empty:hidden">
         {message}
       </p>
-      <Button type="button" onClick={click}>
-        Đăng xuất
-      </Button>
-    </div>
+    </>
   );
 }

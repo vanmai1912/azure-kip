@@ -10,9 +10,10 @@ from app.config import settings
 from app.database import SessionDep
 from app.errors import ApiError
 from app.models import Branch, Company, LoginFailure, RefreshToken, User
-from app.schemas import AccessTokenOut, LoginIn, RegisterIn
+from app.schemas import AccessTokenOut, FirstPasswordIn, LoginIn, RegisterIn
 from app.security import (
   DUMMY_HASH,
+  CurrentUser,
   create_access_token,
   hash_refresh_token,
   new_refresh_token,
@@ -169,3 +170,32 @@ def logout(response: Response, session: SessionDep, token: RefreshCookie = None)
     )
     session.commit()
   response.delete_cookie(REFRESH_COOKIE, path=COOKIE_PATH)
+
+
+@router.put("/first-password", status_code=204)
+def set_first_password(
+  body: FirstPasswordIn, user: CurrentUser, session: SessionDep, token: RefreshCookie = None
+) -> None:
+  """Replaces the temporary password someone else chose. It never asks for the old one,
+  so it only works until the person has a password of their own."""
+  session.refresh(user, with_for_update=True)
+  if not user.must_change_password:
+    raise ApiError(409, "password_already_set", "This account already has its own password.")
+  if password_hasher.verify(body.password, user.password_hash):
+    raise ApiError(
+      422, "invalid_input", "Choose a different password.", {"password": "same_password"}
+    )
+
+  user.password_hash = password_hasher.hash(body.password)
+  user.must_change_password = False
+  # Whoever handed over the temporary password may still be signed in with it
+  session.execute(
+    update(RefreshToken)
+    .where(
+      RefreshToken.user_id == user.id,
+      RefreshToken.token_hash != hash_refresh_token(token or ""),
+      RefreshToken.revoked_at.is_(None),
+    )
+    .values(revoked_at=func.now())
+  )
+  session.commit()

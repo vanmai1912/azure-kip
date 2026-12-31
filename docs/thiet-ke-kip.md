@@ -2,7 +2,7 @@
 
 - Frontend Next.js, backend FastAPI, database PostgreSQL, chạy trên Azure.
 - Một website duy nhất. Đăng nhập xong, quyền của tài khoản quyết định thấy màn nào.
-- Bản dễ đọc: [thiet-ke-kip.html](thiet-ke-kip.html), tạo từ file này và [schema.sql](schema.sql) bằng `python3 tao-html.py`. Bản mẫu UI: [ui-mau.html](ui-mau.html).
+- Bản dễ đọc: [thiet-ke-kip.html](thiet-ke-kip.html), tạo từ file này và [schema.sql](schema.sql) bằng `python3 tao-html.py`. Bản mẫu UI ban đầu: [ui-mau.html](ui-mau.html), chỉ còn đúng về nội dung các màn; giao diện hiện tại theo mục 4.
 
 Ký hiệu dùng trong bảng:
 
@@ -257,6 +257,7 @@ Lịch 08:00–17:00, nghỉ trưa 60 phút, yêu cầu 480 phút. Nhân viên v
 | POST | `/auth/refresh` | — | Đổi refresh token mới | 1 |
 | POST | `/auth/logout` | Tất cả | Huỷ phiên của thiết bị này | 1 |
 | GET | `/me` | Tất cả | Tài khoản, các công ty, chi nhánh và quyền ở từng nơi | 1 |
+| PUT | `/auth/first-password` | Tất cả | Đặt mật khẩu riêng thay mật khẩu tạm; huỷ các phiên khác | 1 |
 | PATCH | `/me` | Tất cả | Tên hiển thị, ngôn ngữ | 1 |
 | PUT | `/me/password` | Tất cả | Cần mật khẩu cũ; huỷ các phiên khác | 1 |
 | POST | `/auth/password-reset` | — | Gửi OTP. Luôn trả 202 để không lộ email nào có tài khoản | 2 |
@@ -288,10 +289,11 @@ Lịch 08:00–17:00, nghỉ trưa 60 phút, yêu cầu 480 phút. Nhân viên v
 
 | Method | Đường dẫn | Quyền | Ghi chú | GĐ |
 |---|---|---|---|---|
-| GET | `{c}/employees` | C Q | Lọc `status`, `branch_id`, `stage` = `official` / `probation`, `q` | 1 |
-| POST | `{c}/employees` | C Q | Trả `account_created` và `temporary_password` (chỉ một lần) | 1 |
-| GET, PATCH | `{c}/employees/{id}` | C Q | Lương chỉ có trong API này, không có trong danh sách | 1 |
-| PUT | `{c}/employees/{id}/schedule` | C Q | Nhận `effective_from` và lịch hoặc danh sách ca | 1 |
+| GET | `{c}/employees` | C Q | `branch_id`. Trả hết người đang làm của chi nhánh; tìm và lọc thử việc làm ở trình duyệt | 1 |
+| POST | `{c}/employees` | C Q | Trả `temporary_password` một lần duy nhất; để trống khi email đã có tài khoản | 1 |
+| GET, PUT | `{c}/employees/{id}` | C Q | Lương chỉ có trong API này, không có trong danh sách | 1 |
+| PUT | `{c}/employees/{id}/assignment` | C Q | Nhận `effective_from` (từ hôm nay) và lịch hoặc ca theo thứ; thay mọi giờ làm từ ngày đó | 1 |
+| POST | `{c}/employees/{id}/temporary-password` | C Q | Tạo mật khẩu tạm mới, chỉ khi người đó chưa đặt mật khẩu riêng và không dùng tài khoản ở công ty khác | 1 |
 | GET | `{c}/employees/{id}/performance` | C Q | `period` = `day` / `week` / `month` | 3 |
 | POST | `{c}/employees/{id}/renew` | C Q | Ngày hết hợp đồng mới | 4 |
 | POST | `{c}/employees/{id}/terminate` | C Q | `resigned` hoặc `fired`, đánh giá không bắt buộc | 4 |
@@ -302,7 +304,7 @@ Lịch 08:00–17:00, nghỉ trưa 60 phút, yêu cầu 480 phút. Nhân viên v
 
 | Method | Đường dẫn | Quyền | Ghi chú | GĐ |
 |---|---|---|---|---|
-| GET | `{c}/attendance/board` | C Q | `date`, `branch_id`. Mỗi nhân viên một dòng, có lịch và giờ thực tế | 1 |
+| GET | `{c}/attendance/board` | C Q | `date`, `branch_id`. Mỗi nhân viên một dòng, có số điện thoại, lịch và giờ thực tế | 1 |
 | GET | `{c}/attendance/summary` | C Q | `from`, `to`, `branch_id`, `filter` = `on_time` / `late` / `early` / `overtime` | 1 |
 | GET | `{c}/employees/{id}/attendance` | C Q | `from`, `to` | 1 |
 | GET | `{c}/attendance/{day_id}` | C Q | Chi tiết ngày kèm nhật ký bấm | 1 |
@@ -377,9 +379,11 @@ Chạy bằng Azure Container Apps Job, không chạy trong web server. Web có 
 
 ## 4. UI
 
-### Hướng thiết kế: đơn giản, kiểu Apple
+### Hướng thiết kế: sáng, có chiều sâu
 
-- Nền trắng, chữ đen, xám nhạt để chia vùng. Không viền ô, không đổ bóng, không khối màu.
+- Nền xám rất nhạt, nội dung nằm trên thẻ trắng bo góc, bóng đổ nhẹ. Không kẻ ô dày, không khối màu đậm.
+- Trong web, menu nằm bên trái: logo, nơi làm việc, các màn, tài khoản ở dưới cùng. Dưới 1024px, menu thành thanh trên đầu trang.
+- Mỗi người có một hình tròn chữ cái với màu riêng để tìm nhanh trong danh sách.
 - Chỉ hai màu có ý nghĩa: **xanh lá** là đang làm hoặc đã làm, **đỏ** là có vấn đề (muộn, về sớm, quá hạn).
 - Tiêu đề lớn, nhiều khoảng trống, mỗi màn một việc chính.
 
@@ -388,9 +392,9 @@ Chạy bằng Azure Container Apps Job, không chạy trong web server. Web có 
 | | Tài liệu gốc | Bản thiết kế lại |
 |---|---|---|
 | Thiết bị | Màn điện thoại | Máy tính là chính, tự co lại trên điện thoại |
-| Màu | Xanh dương cho công ty, cam cho nhân viên | Trắng, đen, xám; chung cho mọi quyền |
-| Điều hướng | Thanh tab dưới đáy | Menu bên trái; trên điện thoại là nút Menu |
-| Màn chính | Con số tổng và danh sách | Một câu tóm tắt, dưới là mỗi người một dòng kèm thanh giờ làm |
+| Màu | Xanh dương cho công ty, cam cho nhân viên | Trắng, xám nhạt, điểm xanh lá; chung cho mọi quyền |
+| Điều hướng | Thanh tab dưới đáy | Menu bên trái; trên điện thoại là thanh trên đầu trang |
+| Màn chính | Con số tổng và danh sách | Số người đang trong ca, những người cần để ý, dưới là mỗi người một dòng kèm thanh giờ làm |
 | Chấm công | Vuốt | Giờ hiện tại thật lớn và một nút |
 | Duyệt đơn | Mở từng đơn | Danh sách bên trái, chi tiết bên phải, duyệt liên tục |
 | Bảng công tháng | Danh sách | Cả chi nhánh trên một bảng, ô là số giờ làm |
@@ -399,16 +403,16 @@ Chạy bằng Azure Container Apps Job, không chạy trong web server. Web có 
 
 ### Thanh giờ làm
 
-Thanh xám là giờ theo lịch, phần xanh là giờ đã làm, đoạn viền rỗng là tăng ca được duyệt. Dùng lại ở màn hôm nay, chi tiết ngày, đơn từ và màn của nhân viên.
+Thanh xám là giờ theo lịch, phần xanh là giờ đã làm (ghi số giờ ngay trong thanh), sọc đỏ là giờ phải có mặt mà chưa có, vạch đen là bây giờ. Đoạn viền rỗng là tăng ca được duyệt (chưa làm). Dùng lại ở màn hôm nay, chi tiết ngày, đơn từ và màn của nhân viên.
 
 ### Màu và chữ
 
 | Vai trò | Mã màu |
 |---|---|
-| Nền trang / vùng phụ / nút phụ | `#FFFFFF` / `#F5F5F7` / `#E8E8ED` |
-| Chữ chính, nút chính / chữ phụ | `#1D1D1F` / `#6E6E73` |
-| Đang làm: thanh / chữ và nút | `#34C759` / `#1F7A35` |
-| Có vấn đề | `#D70015` |
+| Nền trang và vùng phụ / thẻ / nút đang chọn | `#F2F3F5` / `#FFFFFF` / `#E5E6EA` |
+| Chữ chính, nút chính / chữ phụ | `#1D1D1F` / `#63636A` |
+| Đang làm: thanh / chữ và nút | `#45D06A` → `#2FB856` / `#1F7A35` |
+| Có vấn đề | `#C9281D` |
 
 - Font hệ thống: San Francisco trên máy Apple, Be Vietnam Pro trên máy khác.
 - Trạng thái luôn có chữ đi kèm, không chỉ dựa vào màu.
@@ -423,7 +427,7 @@ Thanh xám là giờ theo lịch, phần xanh là giờ đã làm, đoạn viề
 | `/w/[company]/today` | Hôm nay: ai đang làm, ai muộn, ai nghỉ | C Q | 1 |
 | `/w/[company]/attendance` | Bảng công tháng, chi tiết từng ngày | C Q | 1 |
 | `/w/[company]/requests` | Duyệt đơn | C Q | 1 |
-| `/w/[company]/employees`, `/employees/[id]` | Nhân viên | C Q | 1 |
+| `/w/[company]/employees`, `/employees/new`, `/employees/[id]` | Nhân viên: danh sách, thêm, hồ sơ và giờ làm | C Q | 1 |
 | `/w/[company]/roster` | Lịch làm theo tuần | C Q | 1 |
 | `/w/[company]/tasks` | Công việc | C Q | 3 |
 | `/w/[company]/time-off` | Ngày lễ và loại phép | C Q | 2 |

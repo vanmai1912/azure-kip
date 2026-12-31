@@ -4,8 +4,8 @@ import { useRouter } from "next/navigation";
 import { useEffect, type ReactNode } from "react";
 
 import { useAuth } from "@/components/auth-provider";
-import { Button, PAGE_WIDTH } from "@/components/ui";
-import { errorMessage } from "@/lib/messages";
+import { FirstPassword } from "@/components/first-password";
+import { Brand, ErrorNotice, PUBLIC_WIDTH } from "@/components/ui";
 import { landingPath } from "@/lib/workplace";
 
 /** Asks the API who this is. Only pages that need the answer call it, so the home page stays static. */
@@ -26,28 +26,36 @@ function useRedirect(target: string | null) {
   }, [target, router]);
 }
 
-/** For pages behind the login: shows nothing until the login check is done. */
-export function SignedInOnly({ children }: { children: ReactNode }) {
+/** For pages behind the login: shows only `fallback` until the login check is done. */
+export function SignedInOnly({ fallback, children }: { fallback: ReactNode; children: ReactNode }) {
   const { state, reload } = useCheckedAuth();
   useRedirect(state.status === "anonymous" ? "/login" : null);
 
   if (state.status === "error") {
     return (
-      <div className={`${PAGE_WIDTH} grid justify-items-start gap-4 py-12`} role="alert">
-        <p>{errorMessage(state.error)}</p>
-        <Button type="button" onClick={reload}>
-          Thử lại
-        </Button>
+      <div className={`${PUBLIC_WIDTH} grid gap-10 py-6`}>
+        <Brand />
+        <ErrorNotice error={state.error} onRetry={reload} />
       </div>
     );
   }
-  return state.status === "signed-in" ? children : null;
+  if (state.status !== "signed-in") return fallback;
+  return state.me.must_change_password ? <FirstPassword /> : children;
 }
 
-/** For login and register: always in the static HTML, then hidden once someone is signed in. */
+/**
+ * For login and register: always in the static HTML for search engines. Someone who is signed in
+ * sees a short note instead of a form that would disappear a moment later.
+ */
 export function AnonymousOnly({ children }: { children: ReactNode }) {
   const { state } = useCheckedAuth();
-  const target = state.status === "signed-in" ? landingPath(state.me) : null;
-  useRedirect(target);
-  return target ? null : children;
+  useRedirect(state.status === "signed-in" ? landingPath(state.me) : null);
+  // The check failed, so the form is the only way forward
+  const isOpening = state.status !== "error";
+  return (
+    <>
+      <p className={isOpening ? "hidden text-soft signed-in:block" : "hidden"}>Đang mở Kíp…</p>
+      <div className={isOpening ? "contents signed-in:hidden" : "contents"}>{children}</div>
+    </>
+  );
 }

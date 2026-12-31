@@ -64,6 +64,7 @@ def read_board(
       employment_id=employment.id,
       full_name=employment.full_name,
       job_title=job_title,
+      phone=employment.phone,
       day=describe_day(saved_plan(row) if row else plans.get((employment.id, on)), row, now),
     )
     for employment, job_title, row in people
